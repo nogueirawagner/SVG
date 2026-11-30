@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using SVG.Domain.Entities;
 using SVG.Domain.Interfaces.Repositories;
@@ -6,7 +6,19 @@ using SVG.Domain.Services;
 using SVG.Domain.TiposEstruturados.Enums;
 using SVG.WebApp.Models;
 
+if(args.Contains("--modelo-planejamento"))
+{
+    PlanejamentoSchemaChecks.BuildModel().Save("Documentacao/Planejamento-Modelo.edmx");
+    return;
+}
+if(args.Contains("--preparar-esquema-planejamento"))
+{
+    PlanejamentoMigrationDraft.Generate();
+    return;
+}
+if(args.Contains("--pdf-planejamento")){PlanejamentoPdfChecks.Run("tmp/pdfs/Planejamento-exemplo.pdf");return;}
 var checks = 0;
+if(args.Contains("--planejamento-preview")) { await PlanejamentoWebChecks.Run(true); return; }
 void Check(bool ok, string description)
 {
     if (!ok) throw new Exception(description);
@@ -99,6 +111,13 @@ edicaoInvalida.KmProximaRevisao = null;
 Check(Validator.TryValidateObject(edicaoInvalida, new ValidationContext(edicaoInvalida), new List<ValidationResult>(), true),
     "Revisão não definida deve ser aceita.");
 Console.WriteLine($"{checks} verificações passaram.");
+PlanejamentoChecks.Run();
+await GoogleMapsChecks.Run();
+PlanejamentoStorageChecks.Run();
+PlanejamentoSchemaChecks.Run();
+PlanejamentoPdfChecks.Run();
+PlanejamentoPdfCacheChecks.Run();
+await PlanejamentoWebChecks.Run();
 
 public class RepositoryProxy : DispatchProxy
 {
