@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,7 +25,7 @@ public static class PlanejamentoChecks
         };
         var service=new PlanejamentoService(repo);
         var autor=new XAutorPlanejamento(1,false);
-        XPlanejamentoEntrada Valid()=>new(){Titulo="Planejamento de teste",Endereco="Endereço X",DataPrevista=DateTime.Today,Alvos=new(){new(){Nome="Pessoa de teste"}}};
+        XPlanejamentoEntrada Valid()=>new(){Latitude=-15,Longitude=-47,Titulo="Planejamento de teste",Endereco="Endereço X",DataPrevista=DateTime.Today,Alvos=new(){new(){Nome="Pessoa de teste"}}};
         void Reject(Action action)
         {
             int before=writes;
@@ -36,7 +36,8 @@ public static class PlanejamentoChecks
         Check(service.BuscarAlvos(" ").Count==0,"Busca vazia deve ser limitada.");
         Check(service.BuscarAlvos("Pessoa").Single().QuantidadePlanejamentos==2,"Consulta deve reunir os planejamentos pelo alvo.");
         Reject(()=>service.Salvar(Valid(),new(0,false),Array.Empty<XAnexoAlvoEntrada>(),false));
-        var e=Valid();e.Latitude=-15;Reject(()=>Save(e));
+        var e=Valid();e.Longitude=null;Reject(()=>Save(e));
+        e=Valid();e.Latitude=null;e.Longitude=null;Reject(()=>Save(e));
         e=Valid();e.Latitude=91;e.Longitude=0;Reject(()=>Save(e));
         e=Valid();e.Alvos.Clear();Reject(()=>Save(e,true));
         e=Valid();e.Endereco=" ";Reject(()=>Save(e,true));
@@ -55,7 +56,7 @@ public static class PlanejamentoChecks
         e=Valid();e.Alvos[0].AlvoID=4;
         Reject(()=>service.Salvar(e,autor,new[]{new XAnexoAlvoEntrada(9,"foto.png",new byte[]{137,80,78,71,13,10,26,10})},false));
         e=Valid();e.Latitude=0;e.Longitude=0;Save(e,true);
-        Save(new XPlanejamentoEntrada{Titulo="Rascunho sem alvos"});
+        Save(new XPlanejamentoEntrada{Latitude=0,Longitude=0,Titulo="Rascunho sem alvos"});
         Check(writes==3,"Gravações válidas não chegaram ao repositório.");
         e=Valid();e.HorarioBriefingDOE=TimeSpan.FromDays(1);Reject(()=>Save(e));
         e=Valid();e.Link_Rota_DP_Desemb="javascript:alert(1)";Reject(()=>Save(e));

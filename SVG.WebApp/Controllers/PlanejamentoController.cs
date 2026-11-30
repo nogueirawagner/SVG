@@ -173,22 +173,24 @@ public class PlanejamentoController(IPlanejamentoAppService service, IOperadorAp
                 using var memory=new MemoryStream(); await file.CopyToAsync(memory);
                 fotos.Add(new XAnexoAlvoEntrada(index,file.FileName,memory.ToArray(),principal));
             }
-            // O link é a fonte das coordenadas; valores enviados pelo navegador não são confiáveis.
-            ModelState.Remove(nameof(model.Latitude)); ModelState.Remove(nameof(model.Longitude));
-            model.Latitude=null; model.Longitude=null;
             model.Link_Endereco_Alvo=string.IsNullOrWhiteSpace(model.Link_Endereco_Alvo)?null:model.Link_Endereco_Alvo.Trim();
             if(model.Link_Endereco_Alvo!=null)
             {
-                var ponto=await googleMaps.ResolverAsync(model.Link_Endereco_Alvo, HttpContext.RequestAborted);
-                model.Latitude=ponto.Latitude; model.Longitude=ponto.Longitude;
+                try
+                {
+                    var ponto=await googleMaps.ResolverAsync(model.Link_Endereco_Alvo, HttpContext.RequestAborted);
+                    model.Latitude=ponto.Latitude; model.Longitude=ponto.Longitude;
+                    ModelState.Remove(nameof(model.Latitude)); ModelState.Remove(nameof(model.Longitude));
+                }
+                catch(ValidationException)
+                {
+                    // Quando o Maps não resolve, valida os valores manuais enviados.
+                }
             }
-            else if(model.ID>0)
-            {
-                var anterior=service.Obter(model.ID);
-                // Preserva coordenadas de registros anteriores à introdução do link.
-                if(anterior!=null && string.IsNullOrWhiteSpace(anterior.Link_Endereco_Alvo))
-                { model.Latitude=anterior.Latitude; model.Longitude=anterior.Longitude; }
-            }
+            if(!model.Latitude.HasValue || model.Latitude < -90 || model.Latitude > 90)
+                ModelState.AddModelError(nameof(model.Latitude), "Informe a latitude entre -90 e 90.");
+            if(!model.Longitude.HasValue || model.Longitude < -180 || model.Longitude > 180)
+                ModelState.AddModelError(nameof(model.Longitude), "Informe a longitude entre -180 e 180.");
             if(ModelState.IsValid)
             {
                 var id=service.Salvar(model,new XAutorPlanejamento(usuario.OperadorId.Value,usuario.IsAdmin),fotos,finalizar,anexos);

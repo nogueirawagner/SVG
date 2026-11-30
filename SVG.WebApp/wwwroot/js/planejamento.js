@@ -223,6 +223,7 @@
                 if (current !== version) return;
                 if (!response.ok) throw new Error(result.mensagem || 'Não foi possível obter as coordenadas.');
                 mapsLink.setCustomValidity('');
+                latitude.readOnly = longitude.readOnly = true;
                 latitude.value = result.latitude;
                 longitude.value = result.longitude;
                 status.textContent = `Latitude: ${result.latitude} · Longitude: ${result.longitude}`;
@@ -231,7 +232,9 @@
                 if (current !== version || error.name === 'AbortError') return;
                 status.textContent = error instanceof SyntaxError ? 'Não foi possível consultar o link. Verifique sua sessão e tente novamente.' : error.message;
                 status.className = 'form-text text-danger';
-                mapsLink.setCustomValidity(status.textContent);
+                latitude.readOnly = longitude.readOnly = false;
+                status.textContent += ' Preencha latitude e longitude manualmente.';
+                mapsLink.setCustomValidity('');
             }
         };
         mapsLink.addEventListener('input', () => {
@@ -240,6 +243,7 @@
             const resumo = document.getElementById('link-alvo-resumo');
             if (resumo) resumo.value = mapsLink.value.trim();
             latitude.value = ''; longitude.value = '';
+            latitude.readOnly = longitude.readOnly = false;
             status.className = 'form-text';
             mapsLink.setCustomValidity('');
             if (!mapsLink.value.trim()) { status.textContent = 'Cole o link de compartilhar do ponto no Google Maps.'; return; }
@@ -247,6 +251,10 @@
             status.textContent = 'Buscando coordenadas…';
             timer = setTimeout(() => consultar(current), 600);
         });
+        if (mapsLink.value.trim()) {
+            mapsLink.setCustomValidity('Aguarde a consulta das coordenadas antes de continuar.');
+            consultar(++version);
+        }
     }
     const reindexar = container => {
         [...container.children].forEach((row, i) => {

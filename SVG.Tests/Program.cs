@@ -116,6 +116,7 @@ await GoogleMapsChecks.Run();
 PlanejamentoStorageChecks.Run();
 PlanejamentoSchemaChecks.Run();
 PlanejamentoPdfChecks.Run();
+PlanejamentoPdfCacheChecks.Run();
 await PlanejamentoWebChecks.Run();
 
 public class RepositoryProxy : DispatchProxy

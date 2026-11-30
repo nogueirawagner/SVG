@@ -13,6 +13,8 @@ public static class PlanejamentoPdfChecks
         var p=new Planejamento{ID=42,DataPrevista=new DateTime(2026,11,22,4,0,0),UnidadeApoio="P30",Secao=new Sessao{Nome="SOE II"},Situacao="Rascunho",OrdemServico="OS-2026/42",MBA=true,NumeroMBA="1234",
             Endereco="Rua de demonstração, 100 - endereço fictício",Referencia="Portão azul",Latitude=-15.78m,Longitude=-47.93m,LocalBriefing="Auditório de P30",HorarioBriefingDOE=TimeSpan.FromHours(3),HorarioSaidaDOE=TimeSpan.FromHours(3.5),HorarioBriefingDP=TimeSpan.FromHours(4),
             SocorristaAPH1="Operador Exemplo",ResponsavelRelatorio="Responsável Exemplo",CanalViaturas="Canal 1",CanalOperadores="Canal 2",Particularidades=string.Join("\n",Enumerable.Repeat("Observação de demonstração com acentos: ação, atenção e localização. Texto fictício para conferir quebras de página.",30)),DataHoraCriacao=DateTime.Now,DataHoraAtualizacao=DateTime.Now};
+        if(p.ObterTituloExibicao()!="Planejamento 22-11-26 P30 - SOE II - 42")
+            throw new Exception("Título deve usar ano com dois dígitos e ID do planejamento.");
         p.Alvos.Add(new PlanejamentoAlvo{AlvoID=1,Alvo=new Alvo{ID=1,Nome="Pessoa fictícia José",Alcunha="Exemplo",NomeMae="Mãe fictícia",NomePai="Pai fictício"},Observacoes="Informações exclusivamente de teste."});
         int id=0;
         foreach(var grupo in Enum.GetValues<XSubgrupoImagemPlanejamento>())p.Anexos.Add(new AnexoPlanejamento{ID=++id,Subgrupo=grupo,Ordem=1,Caminho="imagem-teste",TipoMime="image/png"});

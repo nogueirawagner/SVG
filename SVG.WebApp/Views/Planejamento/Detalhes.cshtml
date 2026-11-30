@@ -5,7 +5,7 @@
 <a asp-action="Index">Voltar</a>
 @if(TempData["ErroPdf"] is string erroPdf){<div class="alert alert-danger mt-3" role="alert">@erroPdf</div>}
 @if(TempData["Sucesso"] is string sucesso){<div class="alert alert-success mt-3">@sucesso</div>}
-<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center my-3"><h1>@ViewData["Title"]</h1><a class="btn btn-outline-danger ms-2 flex-shrink-0" asp-action="GerarPdf" asp-route-id="@Model.ID"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Gerar PDF</a>@if((bool)ViewBag.PodeEditar){<a class="btn btn-primary" asp-action="Editar" asp-route-id="@Model.ID">Editar rascunho</a>}</div>
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center my-3"><h1>@ViewData["Title"]</h1>@if(Model.Situacao=="Finalizado"){<a class="btn btn-outline-danger ms-2 flex-shrink-0" asp-action="GerarPdf" asp-route-id="@Model.ID"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Baixar PDF</a>}else{<button type="button" class="btn btn-outline-danger ms-2 flex-shrink-0" disabled title="Disponível após finalizar o planejamento"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Baixar PDF</button>}@if((bool)ViewBag.PodeEditar){<a class="btn btn-primary" asp-action="Editar" asp-route-id="@Model.ID">Editar rascunho</a>}</div>
 <p><strong>Situação:</strong> <span class="badge bg-secondary">@Model.Situacao</span></p>
 <p><strong>Seção:</strong> @Model.Secao.Nome</p>
 <p><strong>Data prevista:</strong> @Model.DataPrevista?.ToString("dd/MM/yyyy HH:mm")</p>
@@ -43,5 +43,5 @@
 @await Html.PartialAsync("_DetalhesPadrao",Model)
 <div class="small text-muted"><p><strong>Cadastro:</strong> @Model.DataHoraCriacao.ToString("dd/MM/yyyy HH:mm")</p><p><strong>Última alteração:</strong> @Model.DataHoraAtualizacao.ToString("dd/MM/yyyy HH:mm")</p></div>
 </div>
-<div class="container pb-4"><a class="btn btn-outline-danger" asp-action="GerarPdf" asp-route-id="@Model.ID"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Gerar PDF</a></div>
+<div class="container pb-4">@if(Model.Situacao=="Finalizado"){<a class="btn btn-outline-danger" asp-action="GerarPdf" asp-route-id="@Model.ID"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Baixar PDF</a>}else{<button type="button" class="btn btn-outline-danger" disabled title="Disponível após finalizar o planejamento"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Baixar PDF</button>}</div>
 @section Scripts{<script src="~/js/planejamento.js" asp-append-version="true"></script>}

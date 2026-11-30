@@ -2,14 +2,14 @@
 
 public class Planejamento
 {
-    public string ObterTituloExibicao() => FormatarTitulo(DataPrevista, UnidadeApoio, Secao?.Nome);
+    public string ObterTituloExibicao() => FormatarTitulo(DataPrevista, UnidadeApoio, Secao?.Nome, ID);
 
-    public static string FormatarTitulo(DateTime? data, string? unidadeApoio, string? secao)
+    public static string FormatarTitulo(DateTime? data, string? unidadeApoio, string? secao, int id)
     {
-        var dataTexto=data?.ToString("dd-MM-yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "Data não informada";
+        var dataTexto=data?.ToString("dd-MM-yy", System.Globalization.CultureInfo.InvariantCulture) ?? "Data não informada";
         var unidade=string.IsNullOrWhiteSpace(unidadeApoio)?"Unidade não informada":unidadeApoio.Trim();
         var nomeSecao=string.IsNullOrWhiteSpace(secao)?"Seção não informada":secao.Trim();
-        return $"Planejamento {dataTexto} {unidade} - {nomeSecao}";
+        return $"Planejamento {dataTexto} {unidade} - {nomeSecao} - {id}";
     }
 
     public int ID { get; set; }

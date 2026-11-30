@@ -49,7 +49,7 @@ public static class PlanejamentoWebChecks
         var repo=DispatchProxy.Create<IPlanejamentoRepository,RepositoryProxy>();
         ((RepositoryProxy)(object)repo).Handler=(method,args)=>method switch {
             "Obter"=>(int)args![0]! == 1 ? plan : null,
-            "ListarMapa"=>new List<XPlanejamentoMapa>{new(1,"Planejamento 16-11-2026 P30 - SOE II",2026,11,2,"SOE II","Endereço fictício",-15.78m,-47.93m)},
+            "ListarMapa"=>new List<XPlanejamentoMapa>{new(1,"Planejamento 16-11-26 P30 - SOE II - 1",2026,11,2,"SOE II","Endereço fictício",-15.78m,-47.93m)},
             "Listar"=>new List<XPlanejamentoResumo>{new(1,plan.Titulo,plan.DataPrevista,plan.Situacao,"Seção de teste",plan.Endereco,1,7,Convert.ToBase64String(plan.Versao))},
             "BuscarAlvos"=>new List<XAlvoResumo>{new(9,"Pessoa fictícia",null,null,1)},
             "ObterAlvo"=>new Alvo{ID=9,Nome="Pessoa fictícia",Planejamentos=new List<PlanejamentoAlvo>{new(){Planejamento=plan,PlanejamentoID=1}}},
@@ -74,6 +74,16 @@ public static class PlanejamentoWebChecks
         var storage=DispatchProxy.Create<IArmazenamentoAnexos,RepositoryProxy>();
         ((RepositoryProxy)(object)storage).Handler=(method,args)=>method=="Abrir"?new MemoryStream(new byte[24]):null;
         builder.Services.AddSingleton(storage);
+        byte[]? pdfEmCache=null;
+        string? secaoPdf=null, nomePdf=null;
+        var pdfStorage=DispatchProxy.Create<IArmazenamentoPlanejamentoPdf,RepositoryProxy>();
+        ((RepositoryProxy)(object)pdfStorage).Handler=(method,args)=>
+        {
+            if(method!="ObterOuGerar")return null;
+            secaoPdf=(string)args![1]!;nomePdf=(string)args[2]!;
+            return pdfEmCache??=((Func<byte[]>)args[3]!)();
+        };
+        builder.Services.AddSingleton(pdfStorage);
         builder.Services.AddSingleton<IGoogleMapsService>(new SVG.Infra.Services.GoogleMapsService(new HttpClient(new HttpClientHandler{AllowAutoRedirect=false})));
         builder.Services.AddSingleton(repo);builder.Services.AddSingleton<IPlanejamentoService,PlanejamentoService>();
         builder.Services.AddSingleton<IPlanejamentoAppService,PlanejamentoAppService>();
@@ -128,10 +138,20 @@ public static class PlanejamentoWebChecks
             Check((await client.SendAsync(requestPdf)).StatusCode==HttpStatusCode.Unauthorized,"PDF permitiu acesso anônimo.");
         }
         Check((await client.GetAsync("/Planejamento/GerarPdf/999")).StatusCode==HttpStatusCode.NotFound,"PDF de planejamento inexistente deveria retornar 404.");
+        Check((await client.GetAsync("/Planejamento/GerarPdf/1")).StatusCode==HttpStatusCode.Redirect && pdfEmCache==null,"PDF de rascunho foi gerado.");
+        Check(!(await client.GetStringAsync("/Planejamento/Detalhes/1")).Contains("href=\"/Planejamento/GerarPdf/1\""),"Detalhes habilitou PDF em rascunho.");
+        Check(!(await client.GetStringAsync("/Planejamento")).Contains("href=\"/Planejamento/GerarPdf/1\""),"Index habilitou PDF em rascunho.");
+        plan.Situacao="Finalizado";
         var pdf=await client.GetAsync("/Planejamento/GerarPdf/1");
         Check(pdf.IsSuccessStatusCode && pdf.Content.Headers.ContentType?.MediaType=="application/pdf","Download do PDF falhou.");
+        Check(secaoPdf==plan.Secao.Nome && nomePdf==plan.ObterTituloExibicao()+".pdf","PDF não recebeu a seção do planejamento e o título padrão.");
         Check(pdf.Content.Headers.ContentDisposition?.DispositionType=="attachment","PDF não enviado como download.");
         Check(System.Text.Encoding.ASCII.GetString((await pdf.Content.ReadAsByteArrayAsync()).Take(5).ToArray())=="%PDF-","Conteúdo do download não é PDF.");
+        Check((await client.GetByteArrayAsync("/Planejamento/GerarPdf/1")).SequenceEqual(pdfEmCache!),"Download não reutilizou PDF salvo.");
+        Check((await client.GetStringAsync("/Planejamento/Detalhes/1")).Contains("href=\"/Planejamento/GerarPdf/1\""),"Detalhes não habilitou PDF finalizado.");
+        Check((await client.GetStringAsync("/Planejamento")).Contains("href=\"/Planejamento/GerarPdf/1\""),"Index não habilitou PDF finalizado.");
+        plan.Situacao="Rascunho";
+        Check((await client.GetAsync("/Planejamento/GerarPdf/1")).StatusCode==HttpStatusCode.Redirect,"Rascunho recebeu PDF existente no cache.");
         var gallery=WebUtility.HtmlDecode(await client.GetStringAsync("/Planejamento/Detalhes/1"));
         int last=-1;
         foreach(var id in new[]{11,12,20,30,40,5})
@@ -174,17 +194,25 @@ public static class PlanejamentoWebChecks
         Check(lookup.StatusCode==HttpStatusCode.OK && (await lookup.Content.ReadAsStringAsync()).Contains("-15.1234567"),"Consulta automática falhou.");
         var noToken=await client.PostAsync("/Planejamento/CoordenadasMaps",new FormUrlEncodedContent(new Dictionary<string,string>{{"link",form["Link_Endereco_Alvo"]}}));
         Check(noToken.StatusCode==HttpStatusCode.BadRequest,"Consulta sem antiforgery aceita.");
+        form["Latitude"]="";form["Longitude"]="";
         form["Link_Endereco_Alvo"]="https://www.google.com/maps?q=100,0";
         var invalid=await client.PostAsync("/Planejamento/Salvar",new FormUrlEncodedContent(form));
         Check(invalid.StatusCode==HttpStatusCode.OK,"Erro de validação não retornou formulário.");
         Check((await invalid.Content.ReadAsStringAsync()).Contains("validation-summary-errors"),"Erro de validação não apresentado.");
+        form["Latitude"]="-10";form["Longitude"]="-20";
+        var manual=await client.PostAsync("/Planejamento/Salvar",new FormUrlEncodedContent(form));
+        Check(manual.StatusCode==HttpStatusCode.Redirect && entradaSalva?.Latitude==-10 && entradaSalva.Longitude==-20,"Falha do Maps não permitiu coordenadas manuais.");
+        form["Latitude"]="91";
+        var foraLimite=await client.PostAsync("/Planejamento/Salvar",new FormUrlEncodedContent(form));
+        Check(foraLimite.StatusCode==HttpStatusCode.OK,"Latitude inválida foi aceita.");
+        form["Latitude"]="-10";
         form["ID"]="1";form["Versao"]=Convert.ToBase64String(plan.Versao);form["Link_Endereco_Alvo"]="";
         plan.Latitude=-10;plan.Longitude=-20;
         var legacy=await client.PostAsync("/Planejamento/Salvar",new FormUrlEncodedContent(form));
         Check(legacy.StatusCode==HttpStatusCode.Redirect && entradaSalva?.Latitude==-10 && entradaSalva.Longitude==-20,"Edição apagou coordenadas anteriores ao campo de link.");
         plan.Link_Endereco_Alvo="https://www.google.com/maps?q=-10,-20";
         var cleared=await client.PostAsync("/Planejamento/Salvar",new FormUrlEncodedContent(form));
-        Check(cleared.StatusCode==HttpStatusCode.Redirect && entradaSalva?.Latitude==null && entradaSalva?.Longitude==null,"Remover link manteve coordenadas antigas.");
+        Check(cleared.StatusCode==HttpStatusCode.Redirect && entradaSalva?.Latitude==-10 && entradaSalva?.Longitude==-20,"Coordenadas manuais sem link não foram preservadas.");
         using(var multipart=new MultipartFormDataContent())
         {
             foreach(var pair in form)multipart.Add(new StringContent(pair.Value),pair.Key);

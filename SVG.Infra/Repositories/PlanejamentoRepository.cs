@@ -12,7 +12,8 @@ using SVG.Infra.Context.SQLServer;
 
 namespace SVG.Infra.Repositories;
 
-public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos armazenamento) : IPlanejamentoRepository
+public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos armazenamento,
+    IArmazenamentoPlanejamentoPdf armazenamentoPdf) : IPlanejamentoRepository
 {
     public Planejamento? Obter(int id)
     {
@@ -56,13 +57,13 @@ public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos ar
         .Where(p=>p.Latitude.HasValue && p.Longitude.HasValue && p.Latitude>=-90 && p.Latitude<=90 && p.Longitude>=-180 && p.Longitude<=180)
         .OrderByDescending(p=>p.ID).Take(100)
         .Select(p=>new {p.ID,p.DataPrevista,p.UnidadeApoio,p.SecaoID,Secao=p.Secao.Nome,p.Endereco,p.Latitude,p.Longitude})
-        .ToList().Select(p=>new XPlanejamentoMapa(p.ID,Planejamento.FormatarTitulo(p.DataPrevista,p.UnidadeApoio,p.Secao),
+        .ToList().Select(p=>new XPlanejamentoMapa(p.ID,Planejamento.FormatarTitulo(p.DataPrevista,p.UnidadeApoio,p.Secao,p.ID),
             p.DataPrevista?.Year,p.DataPrevista?.Month,p.SecaoID,p.Secao,p.Endereco,p.Latitude!.Value,p.Longitude!.Value)).ToList();
 
     public IReadOnlyList<XPlanejamentoResumo> Listar(int? secaoId) => db.Planejamento.AsNoTracking()
         .Where(p=>!secaoId.HasValue || p.SecaoID==secaoId.Value).OrderByDescending(p=>p.ID).Take(100)
         .Select(p=>new{p.ID,p.UnidadeApoio,p.DataPrevista,p.Situacao,Secao=p.Secao.Nome,p.Endereco,Quantidade=p.Alvos.Count,p.CriadorOperadorID,p.Versao})
-        .ToList().Select(p=>new XPlanejamentoResumo(p.ID,Planejamento.FormatarTitulo(p.DataPrevista,p.UnidadeApoio,p.Secao),p.DataPrevista,p.Situacao,p.Secao,p.Endereco,p.Quantidade,p.CriadorOperadorID,Convert.ToBase64String(p.Versao))).ToList();
+        .ToList().Select(p=>new XPlanejamentoResumo(p.ID,Planejamento.FormatarTitulo(p.DataPrevista,p.UnidadeApoio,p.Secao,p.ID),p.DataPrevista,p.Situacao,p.Secao,p.Endereco,p.Quantidade,p.CriadorOperadorID,Convert.ToBase64String(p.Versao))).ToList();
 
     public void Excluir(int id,string versao,XAutorPlanejamento autor)
     {
@@ -83,6 +84,8 @@ public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos ar
         db.AnexoPlanejamento.RemoveRange(anexos);
         db.Planejamento.Remove(p);
         db.SaveChanges();transaction.Commit();
+        try { armazenamentoPdf.Excluir(id); }
+        catch(Exception ex){System.Diagnostics.Trace.TraceError("Falha ao limpar PDF do planejamento excluído {0}: {1}",id,ex.Message);}
         // Não há transação distribuída com o armazenamento: falhas ficam registradas para limpeza.
         foreach(var caminho in caminhos)
             try { armazenamento.Excluir(caminho); }

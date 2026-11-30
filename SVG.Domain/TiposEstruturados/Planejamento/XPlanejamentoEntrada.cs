@@ -39,8 +39,8 @@ public class XPlanejamentoEntrada
     [StringLength(1000)] public string? Endereco { get; set; }
     [StringLength(1000)] public string? Referencia { get; set; }
     [StringLength(2048)] public string? Link_Endereco_Alvo { get; set; }
-    [Range(-90,90)] public decimal? Latitude { get; set; }
-    [Range(-180,180)] public decimal? Longitude { get; set; }
+    [Required(ErrorMessage="Informe a latitude."), Range(-90,90)] public decimal? Latitude { get; set; }
+    [Required(ErrorMessage="Informe a longitude."), Range(-180,180)] public decimal? Longitude { get; set; }
     [StringLength(200)] public string? CanalViaturas { get; set; }
     [StringLength(200)] public string? CanalOperadores { get; set; }
     [StringLength(8000)] public string? ApoioMedico { get; set; }

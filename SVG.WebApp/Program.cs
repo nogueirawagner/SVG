@@ -19,6 +19,13 @@ container.RegisterInstance(config.CreateMapper());
 
 // Fora de wwwroot: os anexos só são servidos por ações autenticadas.
 var raizAnexos = builder.Configuration["ArmazenamentoAnexos:Raiz"] ?? builder.Environment.ContentRootPath;
+// No repositório, a documentação fica ao lado de SVG.WebApp; na publicação, dentro da raiz da aplicação.
+var raizAplicacao = builder.Environment.ContentRootPath;
+var pastaPai = Directory.GetParent(raizAplicacao)?.FullName;
+var raizProjeto = pastaPai != null && File.Exists(Path.Combine(pastaPai, "SVG.sln")) ? pastaPai : raizAplicacao;
+var raizPdf = builder.Configuration["PlanejamentoPdf:Raiz"] ?? Path.Combine(raizProjeto, "Documentacao", "Planejamento Operacoes");
+container.RegisterInstance<SVG.Domain.Interfaces.Services.IArmazenamentoPlanejamentoPdf>(
+    new SVG.Infra.Storage.ArmazenamentoPlanejamentoPdfLocal(raizPdf, raizAnexos));
 container.RegisterInstance<SVG.Domain.Interfaces.Services.IArmazenamentoAnexos>(
     new SVG.Infra.Storage.ArmazenamentoAnexosLocal(raizAnexos));
 container.RegisterInstance<SVG.Domain.Interfaces.Services.IGoogleMapsService>(
