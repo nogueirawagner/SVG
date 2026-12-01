@@ -445,6 +445,7 @@ namespace SVG.WebApp.Controllers
     }
 
     // GET: Operacao/Create
+    [Authorize(Roles = "Admin")]
     public IActionResult Create()
     {
       var model = new OperacaoViewModel();
@@ -490,6 +491,7 @@ namespace SVG.WebApp.Controllers
     }
 
     // POST: Operacao/Create
+    [Authorize(Roles = "Admin")]
     [HttpPost]
     [ValidateAntiForgeryToken]
     public IActionResult Create(OperacaoViewModel model)

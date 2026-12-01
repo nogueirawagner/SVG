@@ -4,6 +4,8 @@ using SVG.Domain.Entities;
 
 namespace SVG.WebApp.Configurations;
 
+public enum FinalidadeVerificacao { Cadastro, AlterarSenha }
+
 // Estado privado do servidor. Registrar como singleton para serializar consumo e limites.
 // Para múltiplas instâncias, substituir por armazenamento compartilhado com operações atômicas.
 // Reiniciar o processo invalida os desafios e reinicia os limites.
@@ -12,7 +14,7 @@ public sealed class VerificacaoCadastro
     private readonly IMemoryCache cache;
     private readonly TimeProvider clock;
     private readonly object sync = new();
-    private sealed record Desafio(string Login, string[] Perguntas, bool[] Respostas, DateTimeOffset Expira, bool Aprovado = false);
+    private sealed record Desafio(string Login, FinalidadeVerificacao Finalidade, string[] Perguntas, bool[] Respostas, DateTimeOffset Expira, bool Aprovado = false);
     private sealed record Limite(int Quantidade, DateTimeOffset Expira);
 
     public VerificacaoCadastro(IMemoryCache cache, TimeProvider clock)
@@ -39,7 +41,7 @@ public sealed class VerificacaoCadastro
     }
 
     public (string Token, string[] Perguntas)? Iniciar(string login, Operador? candidato,
-        IEnumerable<Operador> operadores, IEnumerable<Sessao> secoes)
+        IEnumerable<Operador> operadores, IEnumerable<Sessao> secoes, FinalidadeVerificacao finalidade = FinalidadeVerificacao.Cadastro)
     {
         var sections = secoes.Where(s => !string.IsNullOrWhiteSpace(s.Nome)).ToDictionary(s => s.ID);
         var conhecidas = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "SOR", "SOT", "SAAEI", "GAB", "SI" };
@@ -67,15 +69,15 @@ public sealed class VerificacaoCadastro
         }
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         cache.Set("cadastro:desafio:" + token,
-            new Desafio(login, perguntas.ToArray(), respostas.ToArray(), clock.GetUtcNow().AddMinutes(10)), TimeSpan.FromMinutes(10));
+            new Desafio(login, finalidade, perguntas.ToArray(), respostas.ToArray(), clock.GetUtcNow().AddMinutes(10)), TimeSpan.FromMinutes(10));
         return (token, perguntas.ToArray());
     }
 
-    public bool Responder(string? token, string login, string[]? respostas)
+    public bool Responder(string? token, string login, string[]? respostas, FinalidadeVerificacao finalidade = FinalidadeVerificacao.Cadastro)
     {
         lock (sync)
         {
-            var desafio = Obter(token, login);
+            var desafio = Obter(token, login, finalidade);
             if (desafio == null || desafio.Aprovado) return false;
             cache.Remove("cadastro:desafio:" + token);
             if (respostas == null || respostas.Length != 4 || respostas.Where((r, i) =>
@@ -85,25 +87,25 @@ public sealed class VerificacaoCadastro
         }
     }
 
-    public bool Aprovado(string? token, string login)
+    public bool Aprovado(string? token, string login, FinalidadeVerificacao finalidade = FinalidadeVerificacao.Cadastro)
     {
-        lock (sync) return Obter(token, login)?.Aprovado == true;
+        lock (sync) return Obter(token, login, finalidade)?.Aprovado == true;
     }
 
-    public bool Consumir(string? token, string login)
+    public bool Consumir(string? token, string login, FinalidadeVerificacao finalidade = FinalidadeVerificacao.Cadastro)
     {
         lock (sync)
         {
-            if (Obter(token, login)?.Aprovado != true) return false;
+            if (Obter(token, login, finalidade)?.Aprovado != true) return false;
             cache.Remove("cadastro:desafio:" + token);
             return true;
         }
     }
 
-    private Desafio? Obter(string? token, string login)
+    private Desafio? Obter(string? token, string login, FinalidadeVerificacao finalidade)
     {
         if (string.IsNullOrEmpty(token) || token.Length != 64) return null;
         var desafio = cache.Get<Desafio>("cadastro:desafio:" + token);
-        return desafio?.Login == login && desafio.Expira > clock.GetUtcNow() ? desafio : null;
+        return desafio?.Login == login && desafio.Finalidade == finalidade && desafio.Expira > clock.GetUtcNow() ? desafio : null;
     }
 }

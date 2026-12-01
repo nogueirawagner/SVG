@@ -1,4 +1,4 @@
-﻿using SVG.Domain.Configurations.Interface;
+using SVG.Domain.Configurations.Interface;
 using SVG.Domain.Entities.Identity;
 using SVG.Domain.Interfaces.Repositories;
 using SVG.Domain.Services;
@@ -41,6 +41,17 @@ namespace SVG.Domain.Interfaces.Services
         throw new Exception("Já existe um usuário com este login.");
 
       _usuarioRepository.Add(usuario);
+    }
+
+    // A autorização da recuperação deve ser consumida pelo chamador antes desta operação.
+    public async Task RedefinirSenhaAsync(int usuarioId, string novaSenha)
+    {
+      var usuario = await _usuarioRepository.ObterPorIdAsync(usuarioId)
+        ?? throw new InvalidOperationException("Usuário não encontrado.");
+      if (!usuario.Ativo)
+        throw new InvalidOperationException("Usuário inativo. Procure a administração.");
+      usuario.PasswordHash = _passwordService.Hash(usuario, novaSenha);
+      _usuarioRepository.Update(usuario);
     }
 
     public async Task CriarSenhaAsync(int pUsuarioID, string pSenha)

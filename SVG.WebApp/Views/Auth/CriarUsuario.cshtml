@@ -1,18 +1,22 @@
 @{
     Layout = "_LayoutLogin";
-    ViewData["Title"] = "Criar Usuário";
+    var alterarSenha = ViewBag.AlterarSenha == true;
+    ViewData["Title"] = alterarSenha ? "Alterar senha" : "Criar Usuário";
+    var iniciarAction = alterarSenha ? "IniciarAlteracaoSenha" : "IniciarCadastro";
+    var verificarAction = alterarSenha ? "VerificarAlteracaoSenha" : "VerificarCadastro";
+    var salvarAction = alterarSenha ? "AlterarSenha" : "CriarUsuario";
     var perguntas = ViewBag.Perguntas as string[];
     var aprovado = ViewBag.Aprovado == true;
 }
 
 <div class="container mt-5" style="max-width: 500px;">
-    <h3 class="text-center mb-4">Criar novo usuário</h3>
+    <h3 class="text-center mb-4">@(alterarSenha ? "Alterar senha" : "Criar novo usuário")</h3>
     <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
 
     @if (perguntas != null)
     {
         <p>Responda às quatro perguntas para continuar. Todas as respostas devem estar corretas. A verificação expira em 10 minutos.</p>
-        <form asp-action="VerificarCadastro" method="post">
+        <form asp-action="@verificarAction" method="post">
             @Html.AntiForgeryToken()
             <input type="hidden" name="login" value="@ViewBag.Login" />
             @for (var i = 0; i < perguntas.Length; i++)
@@ -34,16 +38,20 @@
     }
     else if (aprovado)
     {
-        <p class="text-success">Verificação aprovada. Defina sua senha para concluir o cadastro.</p>
-        <form asp-action="CriarUsuario" method="post">
+        <p class="text-success">Verificação aprovada. @(alterarSenha ? "Defina sua nova senha." : "Defina sua senha para concluir o cadastro.")</p>
+        <form asp-action="@salvarAction" method="post">
             @Html.AntiForgeryToken()
             <input type="hidden" name="login" value="@ViewBag.Login" />
             <p>Matrícula: @ViewBag.Login</p>
-            @if (ViewBag.EhAdmin != true)
+            @if (!alterarSenha && ViewBag.EhAdmin != true)
             {
                 <div class="mb-3">
                     <label for="numericaDOE" class="form-label">Numérica</label>
                     <input type="number" min="1" id="numericaDOE" name="numericaDOE" value="@ViewBag.NumericaDOE" class="form-control" required />
+                </div>
+                <div class="mb-3">
+                    <label for="telefone" class="form-label">Telefone com DDD</label>
+                    <input type="tel" id="telefone" name="telefone" value="@(ViewContext.ModelState["telefone"]?.AttemptedValue ?? ViewBag.Telefone)" class="form-control" autocomplete="tel" maxlength="25" placeholder="(61) 99999-9999" required />
                 </div>
                 <div class="mb-3">
                     <label for="alcunha" class="form-label">Nome de Guerra</label>
@@ -51,21 +59,21 @@
                 </div>
             }
             <div class="mb-3">
-                <label for="senha" class="form-label">Senha</label>
+                <label for="senha" class="form-label">@(alterarSenha ? "Nova senha" : "Senha")</label>
                 <input type="password" id="senha" name="senha" class="form-control" autocomplete="new-password" aria-describedby="senhaRegras" required />
                 <div id="senhaRegras" class="form-text">Use pelo menos uma letra maiúscula, uma minúscula, um número e um caractere especial.</div>
             </div>
             <div class="mb-3">
-                <label for="senhaConfirmacao" class="form-label">Confirmar senha</label>
+                <label for="senhaConfirmacao" class="form-label">@(alterarSenha ? "Repetir nova senha" : "Confirmar senha")</label>
                 <input type="password" id="senhaConfirmacao" name="senhaConfirmacao" class="form-control" autocomplete="new-password" required />
             </div>
-            <button type="submit" class="btn btn-dark w-100">Criar usuário</button>
+            <button type="submit" class="btn btn-dark w-100">@(alterarSenha ? "Salvar nova senha" : "Criar usuário")</button>
         </form>
     }
     else
     {
-        <p>Informe sua matrícula para iniciar a verificação de cadastro.</p>
-        <form asp-action="IniciarCadastro" method="post">
+        <p>Informe sua matrícula para @(alterarSenha ? "alterar sua senha" : "iniciar a verificação de cadastro").</p>
+        <form asp-action="@iniciarAction" method="post">
             @Html.AntiForgeryToken()
             <div class="mb-3">
                 <label for="matricula" class="form-label">Matrícula</label>
@@ -73,6 +81,10 @@
             </div>
             <button type="submit" class="btn btn-dark w-100">Continuar</button>
         </form>
+    }
+    @if (!alterarSenha)
+    {
+        <div class="text-center mt-3"><a asp-action="AlterarSenha">Alterar senha</a></div>
     }
     <div class="text-center mt-3"><a asp-action="Login">Voltar para o login</a></div>
 </div>

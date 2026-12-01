@@ -20,6 +20,10 @@ namespace SVG.WebApp.Controllers
     private readonly ISessaoAppService _sessaoAppService;
     private readonly VerificacaoCadastro _verificacao;
     private const string CookieDesafio = "SVG.Cadastro";
+    private const string CookieAlterarSenha = "SVG.AlterarSenha";
+    private static FinalidadeVerificacao Finalidade(bool alterarSenha) => alterarSenha
+      ? FinalidadeVerificacao.AlterarSenha : FinalidadeVerificacao.Cadastro;
+    private string? Token(bool alterarSenha) => Request.Cookies[alterarSenha ? CookieAlterarSenha : CookieDesafio];
     private static string Normalizar(string? login) => Regex.Replace(login ?? "", @"\D", "");
 
     public AuthController(
@@ -112,71 +116,163 @@ namespace SVG.WebApp.Controllers
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult CriarUsuario() => View();
 
+    [HttpGet]
+    [AllowAnonymous]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult AlterarSenha() => TelaVerificacao(true);
+
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> IniciarCadastro(string login)
+    public Task<IActionResult> IniciarCadastro(string login) => IniciarVerificacao(login, false);
+
+    [HttpPost]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public Task<IActionResult> IniciarAlteracaoSenha(string login) => IniciarVerificacao(login, true);
+
+    private IActionResult TelaVerificacao(bool alterarSenha)
+    {
+      Response.Headers.CacheControl = "no-store";
+      ViewBag.AlterarSenha = alterarSenha;
+      return View("CriarUsuario");
+    }
+
+    private async Task<IActionResult> IniciarVerificacao(string login, bool alterarSenha)
     {
       login = Normalizar(login);
-      if (login.Length == 0 || login.Length > 30 ||
-          !_verificacao.PermitirInicio(login, HttpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido"))
+      if (login.Length == 0 || login.Length > 30)
+      {
+        ModelState.AddModelError("", "Informe uma matrícula válida.");
+        return TelaVerificacao(alterarSenha);
+      }
+      var usuario = await _usuarioAppService.ObterPorLoginAsync(login);
+      if (!alterarSenha && usuario != null)
+      {
+        ModelState.AddModelError("", "Esta matrícula já possui login. Utilize a opção Alterar senha.");
+        return TelaVerificacao(false);
+      }
+      if (alterarSenha && (usuario == null || !usuario.Ativo))
+      {
+        ModelState.AddModelError("", "Não foi possível iniciar a alteração de senha para esta matrícula. Procure a administração.");
+        return TelaVerificacao(true);
+      }
+      if (!_verificacao.PermitirInicio(login, HttpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido"))
       {
         ModelState.AddModelError("", "Não foi possível iniciar a verificação. Aguarde 15 minutos antes de tentar novamente.");
-        return View("CriarUsuario");
+        return TelaVerificacao(alterarSenha);
       }
       var operadores = _operadorAppService.GetAll().ToList();
       var operador = operadores.FirstOrDefault(o => Normalizar(o.Matricula) == login);
       var admin = PegarUsuariosAdmin().Any(o => Normalizar(o.Matricula) == login);
-      if ((!admin && operador == null) || await _usuarioAppService.ObterPorLoginAsync(login) != null)
+      if (!admin && operador == null)
       {
-        ModelState.AddModelError("", "Não foi possível iniciar o cadastro para esta matrícula. Procure a administração.");
-        return View("CriarUsuario");
+        ModelState.AddModelError("", "Não foi possível iniciar a verificação para esta matrícula. Procure a administração.");
+        return TelaVerificacao(alterarSenha);
       }
-      // Administradores também respondem, mas não recebem uma seção fictícia.
-      var desafio = _verificacao.Iniciar(login, admin ? null : operador, operadores, _sessaoAppService.GetAll());
+      var desafio = _verificacao.Iniciar(login, admin ? null : operador, operadores,
+        _sessaoAppService.GetAll(), Finalidade(alterarSenha));
       if (desafio == null)
       {
         ModelState.AddModelError("", "Não há dados suficientes para a verificação. Procure a administração.");
-        return View("CriarUsuario");
+        return TelaVerificacao(alterarSenha);
       }
-      Response.Cookies.Append(CookieDesafio, desafio.Value.Token, new CookieOptions
+      Response.Cookies.Append(alterarSenha ? CookieAlterarSenha : CookieDesafio, desafio.Value.Token, new CookieOptions
       {
         HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Strict,
         Path = "/Auth", MaxAge = TimeSpan.FromMinutes(10), IsEssential = true
       });
-      Response.Headers.CacheControl = "no-store";
       ViewBag.Login = login;
       ViewBag.Perguntas = desafio.Value.Perguntas;
-      return View("CriarUsuario");
+      return TelaVerificacao(alterarSenha);
     }
 
     [HttpPost]
     [AllowAnonymous]
     [ValidateAntiForgeryToken]
-    public IActionResult VerificarCadastro(string login, string[] respostas)
+    public IActionResult VerificarCadastro(string login, string[] respostas) => VerificarRespostas(login, respostas, false);
+
+    [HttpPost]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public IActionResult VerificarAlteracaoSenha(string login, string[] respostas) => VerificarRespostas(login, respostas, true);
+
+    private IActionResult VerificarRespostas(string login, string[] respostas, bool alterarSenha)
     {
       login = Normalizar(login);
-      if (!_verificacao.Responder(Request.Cookies[CookieDesafio], login, respostas))
+      if (!_verificacao.Responder(Token(alterarSenha), login, respostas, Finalidade(alterarSenha)))
       {
-        ModelState.AddModelError("", "Verificação não aprovada ou expirada. O cadastro não foi liberado. Aguarde 15 minutos para uma nova tentativa.");
-        return View("CriarUsuario");
+        ModelState.AddModelError("", "Verificação não aprovada ou expirada. Aguarde 15 minutos para uma nova tentativa.");
+        return TelaVerificacao(alterarSenha);
       }
-      return CadastroView(login);
+      return CadastroView(login, alterarSenha);
     }
 
-    private IActionResult CadastroView(string login)
+    private IActionResult CadastroView(string login, bool alterarSenha = false)
     {
-      Response.Headers.CacheControl = "no-store";
-      if (_verificacao.Aprovado(Request.Cookies[CookieDesafio], login))
+      if (_verificacao.Aprovado(Token(alterarSenha), login, Finalidade(alterarSenha)))
       {
         ViewBag.Login = login;
         ViewBag.Aprovado = true;
-        ViewBag.EhAdmin = PegarUsuariosAdmin().Any(o => Normalizar(o.Matricula) == login);
-        var operador = _operadorAppService.GetAll().FirstOrDefault(o => Normalizar(o.Matricula) == login);
-        ViewBag.Alcunha = operador?.Alcunha;
-        ViewBag.NumericaDOE = operador?.NumericaDOE;
+        if (!alterarSenha)
+        {
+          ViewBag.EhAdmin = PegarUsuariosAdmin().Any(o => Normalizar(o.Matricula) == login);
+          var operador = _operadorAppService.GetAll().FirstOrDefault(o => Normalizar(o.Matricula) == login);
+          ViewBag.Alcunha = operador?.Alcunha;
+          ViewBag.NumericaDOE = operador?.NumericaDOE;
+          ViewBag.Telefone = operador?.Telefone;
+        }
       }
-      return View("CriarUsuario");
+      return TelaVerificacao(alterarSenha);
+    }
+
+    private bool ValidarSenha(string senha, string senhaConfirmacao)
+    {
+      if (string.IsNullOrWhiteSpace(senha))
+        ModelState.AddModelError("", "A senha é obrigatória.");
+      else if (!Regex.IsMatch(senha, @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$"))
+        ModelState.AddModelError("", "Senha não atende aos critérios de segurança.");
+      else if (senha != senhaConfirmacao)
+        ModelState.AddModelError("", "As senhas não conferem.");
+      else
+        return true;
+      return false;
+    }
+
+    [HttpPost]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AlterarSenha(string login, string senha, string senhaConfirmacao)
+    {
+      login = Normalizar(login);
+      if (!_verificacao.Aprovado(Token(true), login, FinalidadeVerificacao.AlterarSenha))
+      {
+        ModelState.AddModelError("", "Responda corretamente à verificação antes de alterar a senha.");
+        return TelaVerificacao(true);
+      }
+      if (!ValidarSenha(senha, senhaConfirmacao)) return CadastroView(login, true);
+      var usuario = await _usuarioAppService.ObterPorLoginAsync(login);
+      if (usuario == null || !usuario.Ativo)
+      {
+        ModelState.AddModelError("", "Não foi possível alterar a senha. Procure a administração.");
+        return TelaVerificacao(true);
+      }
+      if (!_verificacao.Consumir(Token(true), login, FinalidadeVerificacao.AlterarSenha))
+      {
+        ModelState.AddModelError("", "Verificação expirada ou já utilizada. Reinicie a alteração de senha.");
+        return TelaVerificacao(true);
+      }
+      try
+      {
+        await _usuarioAppService.RedefinirSenhaAsync(usuario.ID, senha);
+      }
+      catch (Exception)
+      {
+        ModelState.AddModelError("", "Não foi possível salvar a nova senha. Reinicie a verificação ou procure a administração.");
+        return TelaVerificacao(true);
+      }
+      TempData["Mensagem"] = "Senha alterada com sucesso. Entre com sua nova senha.";
+      return RedirectToAction("Login");
     }
 
     [HttpPost]
@@ -187,7 +283,8 @@ namespace SVG.WebApp.Controllers
     string alcunha,
     int? numericaDOE,
     string senha,
-    string senhaConfirmacao)
+    string senhaConfirmacao,
+    string? telefone = null)
     {
       login = Normalizar(login);
       if (!_verificacao.Aprovado(Request.Cookies[CookieDesafio], login))
@@ -203,29 +300,7 @@ namespace SVG.WebApp.Controllers
         return CadastroView(login);
       }
 
-      if (string.IsNullOrWhiteSpace(senha))
-      {
-        ModelState.AddModelError("", "A senha é obrigatória.");
-        return CadastroView(login);
-      }
-
-      // Validação da senha
-      if (!Regex.IsMatch(
-          senha,
-          @"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$"))
-      {
-        ModelState.AddModelError(
-            "",
-            "Senha não atende aos critérios de segurança.");
-
-        return CadastroView(login);
-      }
-
-      if (senha != senhaConfirmacao)
-      {
-        ModelState.AddModelError("", "As senhas não conferem.");
-        return CadastroView(login);
-      }
+      if (!ValidarSenha(senha, senhaConfirmacao)) return CadastroView(login);
 
       // Verifica se usuário já existe
       var usuarioExistente =
@@ -233,7 +308,7 @@ namespace SVG.WebApp.Controllers
 
       if (usuarioExistente != null)
       {
-        ModelState.AddModelError("", "Usuário já existente.");
+        ModelState.AddModelError("", "Esta matrícula já possui login. Utilize a opção Alterar senha.");
         return CadastroView(login);
       }
 
@@ -284,6 +359,16 @@ namespace SVG.WebApp.Controllers
           return CadastroView(login);
         }
 
+        // Aceita telefone nacional com DDD, com ou sem o código do Brasil (+55).
+        var telefoneDigitos = Normalizar(telefone);
+        if (!Regex.IsMatch(telefone ?? "", @"^[+0-9() .-]+$") ||
+            !Regex.IsMatch(telefoneDigitos, @"^(?:55)?[1-9][0-9][0-9]{8,9}$"))
+        {
+          ModelState.AddModelError("", "Informe um telefone válido com DDD. O telefone é obrigatório.");
+          return CadastroView(login);
+        }
+        telefone = telefoneDigitos;
+
         if (!numericaDOE.HasValue || numericaDOE.Value <= 0)
         {
           ModelState.AddModelError(
@@ -325,6 +410,7 @@ namespace SVG.WebApp.Controllers
            */
           operador.Alcunha = alcunha.Trim();
           operador.NumericaDOE = numericaDOE.Value;
+          operador.Telefone = telefone!;
 
           _operadorAppService.Update(operador);
 

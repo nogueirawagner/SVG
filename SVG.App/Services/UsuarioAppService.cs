@@ -1,4 +1,4 @@
-﻿using SVG.App.Interfaces;
+using SVG.App.Interfaces;
 using SVG.Domain.Entities;
 using SVG.Domain.Entities.Identity;
 using SVG.Domain.Interfaces.Services;
@@ -19,6 +19,11 @@ namespace SVG.App.Services
     public Task AlterarSenhaAsync(int pUsuarioId, string pSenhaAtual, string pNovaSenha)
     {
       return _usuarioService.AlterarSenhaAsync(pUsuarioId, pSenhaAtual, pNovaSenha);
+    }
+
+    public Task RedefinirSenhaAsync(int usuarioId, string novaSenha)
+    {
+      return _usuarioService.RedefinirSenhaAsync(usuarioId, novaSenha);
     }
 
     public Task CriarSenhaAsync(int pUsuarioID, string pNovaSenha)
