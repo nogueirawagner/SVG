@@ -7,9 +7,9 @@
     {
         public override void Up()
         {
-            AddColumn("dbo.Planejamento", "MBA", c => c.Boolean(nullable: false));
-            AddColumn("dbo.Planejamento", "MP", c => c.Boolean(nullable: false));
-            AddColumn("dbo.Planejamento", "NumeroMBA", c => c.String(maxLength: 100, unicode: false));
+            ////AddColumn("dbo.Planejamento", "MBA", c => c.Boolean(nullable: false));
+            //AddColumn("dbo.Planejamento", "MP", c => c.Boolean(nullable: false));
+            //AddColumn("dbo.Planejamento", "NumeroMBA", c => c.String(maxLength: 100, unicode: false));
         }
         
         public override void Down()
