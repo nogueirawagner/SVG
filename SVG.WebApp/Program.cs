@@ -32,6 +32,8 @@ container.RegisterInstance<SVG.Domain.Interfaces.Services.IGoogleMapsService>(
     new SVG.Infra.Services.GoogleMapsService(new HttpClient(new HttpClientHandler
     { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(12) }));
 BootStrapper.RegisterServices(container);
+container.RegisterInstance(new VerificacaoCadastro(
+    new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()), TimeProvider.System));
 
 builder.Services
     .AddAuthentication("Cookies")

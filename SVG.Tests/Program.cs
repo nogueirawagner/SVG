@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using SVG.Domain.Entities;
 using SVG.Domain.Interfaces.Repositories;
@@ -17,6 +17,8 @@ if(args.Contains("--preparar-esquema-planejamento"))
     return;
 }
 if(args.Contains("--pdf-planejamento")){PlanejamentoPdfChecks.Run("tmp/pdfs/Planejamento-exemplo.pdf");return;}
+if(args.Contains("--cadastro")) { await CadastroChecks.Run(); return; }
+await CadastroChecks.Run();
 var checks = 0;
 if(args.Contains("--planejamento-preview")) { await PlanejamentoWebChecks.Run(true); return; }
 void Check(bool ok, string description)

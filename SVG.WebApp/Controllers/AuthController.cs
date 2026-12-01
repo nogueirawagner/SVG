@@ -1,13 +1,11 @@
-﻿using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Newtonsoft.Json;
 using SVG.App.Interface;
 using SVG.App.Interfaces;
 using SVG.Domain.Configurations.Interface;
 using SVG.Domain.Entities;
 using SVG.Domain.Entities.Identity;
-using SVG.Infra.Context.SQLServer;
 using SVG.WebApp.Configurations;
 using System.Text.RegularExpressions;
 
@@ -19,44 +17,26 @@ namespace SVG.WebApp.Controllers
     private readonly IOperadorAppService _operadorAppService;
     private readonly IClaimsFactory _claimsFactory;
     private readonly IUserContext _userContext;
+    private readonly ISessaoAppService _sessaoAppService;
+    private readonly VerificacaoCadastro _verificacao;
+    private const string CookieDesafio = "SVG.Cadastro";
+    private static string Normalizar(string? login) => Regex.Replace(login ?? "", @"\D", "");
 
     public AuthController(
       IUsuarioAppService usuarioAppService,
       IClaimsFactory claimsFactory,
       IOperadorAppService operadorAppService,
-      IUserContext userContext
+      IUserContext userContext,
+      ISessaoAppService sessaoAppService,
+      VerificacaoCadastro verificacao
       )
     {
       _usuarioAppService = usuarioAppService;
       _claimsFactory = claimsFactory;
       _operadorAppService = operadorAppService;
       _userContext = userContext;
-    }
-
-    private void PopularCombos()
-    {
-      var operadores = _operadorAppService
-          .GetAll()
-          .OrderBy(o => o.Nome)
-          .ToList();
-
-      var usuariosAdmin = PegarUsuariosAdmin();
-      operadores.AddRange(usuariosAdmin);
-
-      var operadoresDto = operadores.Select(o => new
-      {
-        o.ID,
-        o.Nome,
-        o.NumericaDOE,
-        o.Alcunha,
-        Matricula = o.Matricula
-          .Replace(".", "")
-          .Replace("-", ""),
-        o.SessaoID,
-        EhAdmin = usuariosAdmin.Any(s => s.Matricula == o.Matricula.Replace(".", "").Replace("-", ""))
-      }).ToList();
-
-      ViewBag.OperadoresJson = JsonConvert.SerializeObject(operadoresDto);
+      _sessaoAppService = sessaoAppService;
+      _verificacao = verificacao;
     }
 
     [HttpGet]
@@ -70,7 +50,6 @@ namespace SVG.WebApp.Controllers
         if (User.IsInRole("Operador"))
           return RedirectToAction("OperacoesSVGAbertoOperador", "Operacao");
       }
-      PopularCombos();
       return View();
     }
 
@@ -87,15 +66,6 @@ namespace SVG.WebApp.Controllers
 
       // 🔹 normaliza matrícula
       var loginNormalizado = Regex.Replace(login, @"\D", "");
-
-      var normOperadores = _operadorAppService
-          .GetAll()
-          .OrderBy(o => o.Nome)
-          .ToList();
-      normOperadores.AddRange(PegarUsuariosAdmin());
-
-      login = login.Replace(".", "").Replace("-", "");
-      var operador = normOperadores.First(s => s.Matricula.Replace(".", "").Replace("-", "") == login);
 
       var usuario = await _usuarioAppService.ValidarLogin(loginNormalizado, senha);
       if (usuario == null)
@@ -137,11 +107,76 @@ namespace SVG.WebApp.Controllers
       return RedirectToAction("Login");
     }
 
+    [HttpGet]
     [AllowAnonymous]
-    public IActionResult CriarUsuario()
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult CriarUsuario() => View();
+
+    [HttpPost]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> IniciarCadastro(string login)
     {
-      PopularCombos();
-      return View();
+      login = Normalizar(login);
+      if (login.Length == 0 || login.Length > 30 ||
+          !_verificacao.PermitirInicio(login, HttpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido"))
+      {
+        ModelState.AddModelError("", "Não foi possível iniciar a verificação. Aguarde 15 minutos antes de tentar novamente.");
+        return View("CriarUsuario");
+      }
+      var operadores = _operadorAppService.GetAll().ToList();
+      var operador = operadores.FirstOrDefault(o => Normalizar(o.Matricula) == login);
+      var admin = PegarUsuariosAdmin().Any(o => Normalizar(o.Matricula) == login);
+      if ((!admin && operador == null) || await _usuarioAppService.ObterPorLoginAsync(login) != null)
+      {
+        ModelState.AddModelError("", "Não foi possível iniciar o cadastro para esta matrícula. Procure a administração.");
+        return View("CriarUsuario");
+      }
+      // Administradores também respondem, mas não recebem uma seção fictícia.
+      var desafio = _verificacao.Iniciar(login, admin ? null : operador, operadores, _sessaoAppService.GetAll());
+      if (desafio == null)
+      {
+        ModelState.AddModelError("", "Não há dados suficientes para a verificação. Procure a administração.");
+        return View("CriarUsuario");
+      }
+      Response.Cookies.Append(CookieDesafio, desafio.Value.Token, new CookieOptions
+      {
+        HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Strict,
+        Path = "/Auth", MaxAge = TimeSpan.FromMinutes(10), IsEssential = true
+      });
+      Response.Headers.CacheControl = "no-store";
+      ViewBag.Login = login;
+      ViewBag.Perguntas = desafio.Value.Perguntas;
+      return View("CriarUsuario");
+    }
+
+    [HttpPost]
+    [AllowAnonymous]
+    [ValidateAntiForgeryToken]
+    public IActionResult VerificarCadastro(string login, string[] respostas)
+    {
+      login = Normalizar(login);
+      if (!_verificacao.Responder(Request.Cookies[CookieDesafio], login, respostas))
+      {
+        ModelState.AddModelError("", "Verificação não aprovada ou expirada. O cadastro não foi liberado. Aguarde 15 minutos para uma nova tentativa.");
+        return View("CriarUsuario");
+      }
+      return CadastroView(login);
+    }
+
+    private IActionResult CadastroView(string login)
+    {
+      Response.Headers.CacheControl = "no-store";
+      if (_verificacao.Aprovado(Request.Cookies[CookieDesafio], login))
+      {
+        ViewBag.Login = login;
+        ViewBag.Aprovado = true;
+        ViewBag.EhAdmin = PegarUsuariosAdmin().Any(o => Normalizar(o.Matricula) == login);
+        var operador = _operadorAppService.GetAll().FirstOrDefault(o => Normalizar(o.Matricula) == login);
+        ViewBag.Alcunha = operador?.Alcunha;
+        ViewBag.NumericaDOE = operador?.NumericaDOE;
+      }
+      return View("CriarUsuario");
     }
 
     [HttpPost]
@@ -154,19 +189,24 @@ namespace SVG.WebApp.Controllers
     string senha,
     string senhaConfirmacao)
     {
-      login = login?.Replace(".", "").Replace("-", "").Trim();
+      login = Normalizar(login);
+      if (!_verificacao.Aprovado(Request.Cookies[CookieDesafio], login))
+      {
+        ModelState.AddModelError("", "Responda corretamente à verificação antes de definir a senha.");
+        return View("CriarUsuario");
+      }
 
       // Validação básica
       if (string.IsNullOrWhiteSpace(login))
       {
         ModelState.AddModelError("", "A matrícula é obrigatória.");
-        return View();
+        return CadastroView(login);
       }
 
       if (string.IsNullOrWhiteSpace(senha))
       {
         ModelState.AddModelError("", "A senha é obrigatória.");
-        return View();
+        return CadastroView(login);
       }
 
       // Validação da senha
@@ -178,13 +218,13 @@ namespace SVG.WebApp.Controllers
             "",
             "Senha não atende aos critérios de segurança.");
 
-        return View();
+        return CadastroView(login);
       }
 
       if (senha != senhaConfirmacao)
       {
         ModelState.AddModelError("", "As senhas não conferem.");
-        return View();
+        return CadastroView(login);
       }
 
       // Verifica se usuário já existe
@@ -194,7 +234,7 @@ namespace SVG.WebApp.Controllers
       if (usuarioExistente != null)
       {
         ModelState.AddModelError("", "Usuário já existente.");
-        return View();
+        return CadastroView(login);
       }
 
       // Operadores
@@ -209,10 +249,7 @@ namespace SVG.WebApp.Controllers
       // Verifica primeiro se é admin
       var admin = admins.FirstOrDefault(a =>
           !string.IsNullOrWhiteSpace(a.Matricula) &&
-          a.Matricula
-              .Replace(".", "")
-              .Replace("-", "")
-              .Trim() == login);
+          Normalizar(a.Matricula) == login);
 
       var ehAdmin = admin != null;
 
@@ -223,10 +260,7 @@ namespace SVG.WebApp.Controllers
       {
         operador = operadores.FirstOrDefault(o =>
             !string.IsNullOrWhiteSpace(o.Matricula) &&
-            o.Matricula
-                .Replace(".", "")
-                .Replace("-", "")
-                .Trim() == login);
+            Normalizar(o.Matricula) == login);
 
         if (operador == null)
         {
@@ -234,7 +268,7 @@ namespace SVG.WebApp.Controllers
               "",
               "Matrícula não encontrada entre os operadores.");
 
-          return View();
+          return CadastroView(login);
         }
 
         /*
@@ -247,7 +281,7 @@ namespace SVG.WebApp.Controllers
               "",
               "O nome de guerra é obrigatório.");
 
-          return View();
+          return CadastroView(login);
         }
 
         if (!numericaDOE.HasValue || numericaDOE.Value <= 0)
@@ -256,8 +290,14 @@ namespace SVG.WebApp.Controllers
               "",
               "A numérica é obrigatória.");
 
-          return View();
+          return CadastroView(login);
         }
+      }
+
+      if (!_verificacao.Consumir(Request.Cookies[CookieDesafio], login))
+      {
+        ModelState.AddModelError("", "Verificação expirada ou já utilizada. Reinicie o cadastro.");
+        return View("CriarUsuario");
       }
 
       try
@@ -303,7 +343,7 @@ namespace SVG.WebApp.Controllers
       catch (Exception ex)
       {
         ModelState.AddModelError("", ex.Message);
-        return View();
+        return CadastroView(login);
       }
 
       TempData["Mensagem"] =

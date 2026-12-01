@@ -1,347 +1,78 @@
-﻿@{
+@{
     Layout = "_LayoutLogin";
     ViewData["Title"] = "Criar Usuário";
-    var operadoresJson = (string)ViewBag.OperadoresJson;
+    var perguntas = ViewBag.Perguntas as string[];
+    var aprovado = ViewBag.Aprovado == true;
 }
 
-<div class="container mt-5" style="max-width: 450px;">
+<div class="container mt-5" style="max-width: 500px;">
     <h3 class="text-center mb-4">Criar novo usuário</h3>
+    <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
 
-    <form asp-action="CriarUsuario" method="post" id="formCriarUsuario">
-        @Html.AntiForgeryToken()
-
-        <div asp-validation-summary="All" class="text-danger mb-3"></div>
-
-        <!-- Matrícula -->
-        <div class="mb-3">
-            <label class="form-label">Matrícula</label>
-            <input type="text"
-                   id="matricula"
-                   name="login"
-                   class="form-control"
-                   autocomplete="off"
-                   required />
-
-            <div id="matriculaErro" class="text-danger mt-1 d-none">
-                Matrícula não encontrada entre os operadores.
-            </div>
-        </div>
-
-        <!-- Numérica / Nome de Guerra -->
-        <div id="dadosOperador" class="row mb-3">
-            <div class="col-4">
-                <label class="form-label">Numérica</label>
-                <input type="text"
-                       id="numericaDOE"
-                       name="numericaDOE"
-                       class="form-control"
-                       autocomplete="off" />
-            </div>
-
-            <div class="col-8">
-                <label class="form-label">Nome de Guerra</label>
-                <input type="text"
-                       id="alcunha"
-                       name="alcunha"
-                       class="form-control"
-                       autocomplete="off" />
-            </div>
-        </div>
-
-        <!-- Senha -->
-        <div class="mb-3">
-            <label class="form-label">Senha</label>
-            <input type="password"
-                   id="senha"
-                   name="senha"
-                   class="form-control"
-                   required />
-
-            <div id="senhaRegras" class="mt-2 small">
-                <div id="regraMaiuscula" class="text-danger">
-                    • Pelo menos uma letra maiúscula
+    @if (perguntas != null)
+    {
+        <p>Responda às quatro perguntas para continuar. Todas as respostas devem estar corretas. A verificação expira em 10 minutos.</p>
+        <form asp-action="VerificarCadastro" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="login" value="@ViewBag.Login" />
+            @for (var i = 0; i < perguntas.Length; i++)
+            {
+                <fieldset class="mb-4">
+                    <legend class="fs-6">@(i + 1). @perguntas[i]</legend>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" id="sim-@i" name="respostas[@i]" value="sim" required />
+                        <label class="form-check-label" for="sim-@i">Sim</label>
+                    </div>
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="radio" id="nao-@i" name="respostas[@i]" value="nao" required />
+                        <label class="form-check-label" for="nao-@i">Não</label>
+                    </div>
+                </fieldset>
+            }
+            <button type="submit" class="btn btn-dark w-100">Verificar respostas</button>
+        </form>
+    }
+    else if (aprovado)
+    {
+        <p class="text-success">Verificação aprovada. Defina sua senha para concluir o cadastro.</p>
+        <form asp-action="CriarUsuario" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="login" value="@ViewBag.Login" />
+            <p>Matrícula: @ViewBag.Login</p>
+            @if (ViewBag.EhAdmin != true)
+            {
+                <div class="mb-3">
+                    <label for="numericaDOE" class="form-label">Numérica</label>
+                    <input type="number" min="1" id="numericaDOE" name="numericaDOE" value="@ViewBag.NumericaDOE" class="form-control" required />
                 </div>
-                <div id="regraMinuscula" class="text-danger">
-                    • Pelo menos uma letra minúscula
+                <div class="mb-3">
+                    <label for="alcunha" class="form-label">Nome de Guerra</label>
+                    <input id="alcunha" name="alcunha" value="@ViewBag.Alcunha" class="form-control" required />
                 </div>
-                <div id="regraNumero" class="text-danger">
-                    • Pelo menos um número
-                </div>
-                <div id="regraEspecial" class="text-danger">
-                    • Pelo menos um caractere especial
-                </div>
+            }
+            <div class="mb-3">
+                <label for="senha" class="form-label">Senha</label>
+                <input type="password" id="senha" name="senha" class="form-control" autocomplete="new-password" aria-describedby="senhaRegras" required />
+                <div id="senhaRegras" class="form-text">Use pelo menos uma letra maiúscula, uma minúscula, um número e um caractere especial.</div>
             </div>
-        </div>
-
-        <!-- Repetir Senha -->
-        <div class="mb-3">
-            <label class="form-label">Repetir Senha</label>
-            <input type="password"
-                   id="senhaConfirmacao"
-                   name="senhaConfirmacao"
-                   class="form-control"
-                   required />
-
-            <div id="senhaIgualErro" class="text-danger mt-1 d-none">
-                As senhas não conferem.
+            <div class="mb-3">
+                <label for="senhaConfirmacao" class="form-label">Confirmar senha</label>
+                <input type="password" id="senhaConfirmacao" name="senhaConfirmacao" class="form-control" autocomplete="new-password" required />
             </div>
-        </div>
-
-        <button type="submit"
-                id="btnCriar"
-                class="btn btn-dark w-100"
-                disabled>
-            Criar Usuário
-        </button>
-    </form>
-
-    <div class="text-center mt-3">
-        <a asp-action="Login">Voltar para o login</a>
-    </div>
+            <button type="submit" class="btn btn-dark w-100">Criar usuário</button>
+        </form>
+    }
+    else
+    {
+        <p>Informe sua matrícula para iniciar a verificação de cadastro.</p>
+        <form asp-action="IniciarCadastro" method="post">
+            @Html.AntiForgeryToken()
+            <div class="mb-3">
+                <label for="matricula" class="form-label">Matrícula</label>
+                <input id="matricula" name="login" class="form-control" autocomplete="off" maxlength="30" required />
+            </div>
+            <button type="submit" class="btn btn-dark w-100">Continuar</button>
+        </form>
+    }
+    <div class="text-center mt-3"><a asp-action="Login">Voltar para o login</a></div>
 </div>
-
-<script>
-    const operadores = @Html.Raw(operadoresJson);
-
-    const matriculaInput = document.getElementById("matricula");
-    const numericaInput = document.getElementById("numericaDOE");
-    const alcunhaInput = document.getElementById("alcunha");
-    const senhaInput = document.getElementById("senha");
-    const senhaConfirmacaoInput = document.getElementById("senhaConfirmacao");
-
-    const dadosOperadorDiv = document.getElementById("dadosOperador");
-
-    const erroMatricula = document.getElementById("matriculaErro");
-    const erroSenhaIgual = document.getElementById("senhaIgualErro");
-    const botao = document.getElementById("btnCriar");
-
-    const regraMaiuscula = document.getElementById("regraMaiuscula");
-    const regraMinuscula = document.getElementById("regraMinuscula");
-    const regraNumero = document.getElementById("regraNumero");
-    const regraEspecial = document.getElementById("regraEspecial");
-
-    function normalizar(valor) {
-        return String(valor ?? "").replace(/\D/g, "");
-    }
-
-    function localizarOperador() {
-        const matricula = normalizar(matriculaInput.value);
-
-        if (!matricula)
-            return null;
-
-        return operadores.find(o =>
-            normalizar(o.Matricula) === matricula
-        );
-    }
-
-    function formatarNumerica(valor) {
-        if (valor === null || valor === undefined || valor === "")
-            return "";
-
-        const numero = String(valor).trim();
-
-        // Exemplo:
-        // 7 -> 07
-        // 18 -> 18
-        if (/^\d+$/.test(numero)) {
-            return numero.padStart(2, "0");
-        }
-
-        return numero;
-    }
-
-    function preencherDadosOperador() {
-        const matricula = normalizar(matriculaInput.value);
-        const operador = localizarOperador();
-
-        erroMatricula.classList.toggle(
-            "d-none",
-            !!operador || !matricula
-        );
-
-        /*
-         * Matrícula ainda não encontrada.
-         */
-        if (!operador) {
-            numericaInput.value = "";
-            alcunhaInput.value = "";
-
-            // Mantém os campos visíveis enquanto
-            // nenhuma matrícula válida foi localizada.
-            dadosOperadorDiv.classList.remove("d-none");
-
-            validarFormulario();
-            return;
-        }
-
-        /*
-         * ADMIN
-         *
-         * Não possui Numérica nem Nome de Guerra.
-         * Portanto, limpamos e escondemos os campos.
-         */
-        if (operador.EhAdmin === true) {
-            numericaInput.value = "";
-            alcunhaInput.value = "";
-
-            dadosOperadorDiv.classList.add("d-none");
-        }
-        else {
-            /*
-             * OPERADOR
-             *
-             * Carrega os dados já existentes no banco.
-             * Os campos continuam editáveis para permitir correção.
-             */
-            numericaInput.value =
-                formatarNumerica(operador.NumericaDOE);
-
-            alcunhaInput.value =
-                operador.Alcunha ?? "";
-
-            dadosOperadorDiv.classList.remove("d-none");
-        }
-
-        validarFormulario();
-    }
-
-    function validarSenha(senha) {
-        return {
-            maiuscula: /[A-Z]/.test(senha),
-            minuscula: /[a-z]/.test(senha),
-            numero: /\d/.test(senha),
-            especial: /[^A-Za-z0-9]/.test(senha)
-        };
-    }
-
-    function atualizarRegra(elemento, valida) {
-        if (valida) {
-            elemento.classList.remove("text-danger");
-            elemento.classList.add("text-success");
-        }
-        else {
-            elemento.classList.remove("text-success");
-            elemento.classList.add("text-danger");
-        }
-    }
-
-    function validarFormulario() {
-        const matricula = normalizar(matriculaInput.value);
-
-        const numerica = numericaInput.value.trim();
-        const alcunha = alcunhaInput.value.trim();
-
-        const senha = senhaInput.value;
-        const confirmacao = senhaConfirmacaoInput.value;
-
-        const operador = localizarOperador();
-
-        const matriculaValida = !!operador;
-
-        erroMatricula.classList.toggle(
-            "d-none",
-            matriculaValida || !matricula
-        );
-
-        const regras = validarSenha(senha);
-
-        atualizarRegra(
-            regraMaiuscula,
-            regras.maiuscula
-        );
-
-        atualizarRegra(
-            regraMinuscula,
-            regras.minuscula
-        );
-
-        atualizarRegra(
-            regraNumero,
-            regras.numero
-        );
-
-        atualizarRegra(
-            regraEspecial,
-            regras.especial
-        );
-
-        const senhaForte =
-            regras.maiuscula &&
-            regras.minuscula &&
-            regras.numero &&
-            regras.especial;
-
-        const senhaIgual =
-            senha.length > 0 &&
-            confirmacao.length > 0 &&
-            senha === confirmacao;
-
-        erroSenhaIgual.classList.toggle(
-            "d-none",
-            senhaIgual || !confirmacao
-        );
-
-        /*
-         * Por padrão, os dados específicos do operador
-         * são considerados válidos.
-         *
-         * Isso permite que ADMIN não precise informar
-         * Numérica nem Nome de Guerra.
-         */
-        let dadosOperadorValidos = true;
-
-        /*
-         * Se encontrou a matrícula e NÃO é admin,
-         * então Numérica e Nome de Guerra são obrigatórios.
-         */
-        if (operador && operador.EhAdmin !== true) {
-            dadosOperadorValidos =
-                numerica.length > 0 &&
-                alcunha.length > 0;
-        }
-
-        botao.disabled = !(
-            matriculaValida &&
-            dadosOperadorValidos &&
-            senhaForte &&
-            senhaIgual
-        );
-    }
-
-    /*
-     * Mudou a matrícula:
-     * localiza usuário e identifica se é Admin ou Operador.
-     */
-    matriculaInput.addEventListener(
-        "input",
-        preencherDadosOperador
-    );
-
-    /*
-     * Numérica e Nome de Guerra podem ser corrigidos
-     * manualmente quando for Operador.
-     *
-     * Ao editar, apenas revalidamos o formulário.
-     * Não buscamos novamente os dados do banco.
-     */
-    numericaInput.addEventListener(
-        "input",
-        validarFormulario
-    );
-
-    alcunhaInput.addEventListener(
-        "input",
-        validarFormulario
-    );
-
-    senhaInput.addEventListener(
-        "input",
-        validarFormulario
-    );
-
-    senhaConfirmacaoInput.addEventListener(
-        "input",
-        validarFormulario
-    );
-</script>
