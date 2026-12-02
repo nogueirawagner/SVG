@@ -31,7 +31,7 @@ public static class UsuarioDatasChecks
         });
         var passwords = Proxy<IPasswordService>((method, args) => method == "Hash" ? "hash:" + args![1]
             : ((Usuario)args![0]!).PasswordHash == "hash:" + args[1]);
-        var roles = Proxy<IRoleRepository>((m, a) => new Role { ID = 1, Nome = "Operador" });
+        var roles = Proxy<IRoleRepository>((m, a) => new SVG.Domain.TiposEstruturados.Auth.XRole { ID = 1, Nome = "Operador" });
         var service = new UsuarioService(repository, passwords, roles);
         var before = DateTime.UtcNow;
         var user = new Usuario { ID = 1, Login = "1001", Ativo = true, DataHoraCriacao = new DateTime(2000, 1, 1), DataHoraAlteracao = before };
@@ -95,3 +95,4 @@ public static class UsuarioDatasChecks
         Console.WriteLine($"Datas de usuário: {checks} verificações passaram, sem conexão ao banco.");
     }
 }
+
