@@ -157,11 +157,11 @@ namespace SVG.WebApp.Controllers
         ModelState.AddModelError("", "Não foi possível iniciar a alteração de senha para esta matrícula. Procure a administração.");
         return TelaVerificacao(true);
       }
-      if (!_verificacao.PermitirInicio(login, HttpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido"))
-      {
-        ModelState.AddModelError("", "Não foi possível iniciar a verificação. Aguarde 15 minutos antes de tentar novamente.");
-        return TelaVerificacao(alterarSenha);
-      }
+      //if (!_verificacao.PermitirInicio(login, HttpContext.Connection.RemoteIpAddress?.ToString() ?? "desconhecido"))
+      //{
+      //  ModelState.AddModelError("", "Não foi possível iniciar a verificação. Aguarde 15 minutos antes de tentar novamente.");
+      //  return TelaVerificacao(alterarSenha);
+      //}
       var operadores = _operadorAppService.GetAll().ToList();
       var operador = operadores.FirstOrDefault(o => Normalizar(o.Matricula) == login);
       var admin = PegarUsuariosAdmin().Any(o => Normalizar(o.Matricula) == login);
