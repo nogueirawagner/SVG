@@ -179,11 +179,20 @@ public class PlanejamentoController(IPlanejamentoAppService service, IOperadorAp
                 try
                 {
                     var ponto=await googleMaps.ResolverAsync(model.Link_Endereco_Alvo, HttpContext.RequestAborted);
-                    model.Latitude=ponto.Latitude; model.Longitude=ponto.Longitude;
-                    ModelState.Remove(nameof(model.Latitude)); ModelState.Remove(nameof(model.Longitude));
+                    if (!string.IsNullOrWhiteSpace(model.GoogleMapsPlaceIdConfirmado) && ponto.PlaceId != model.GoogleMapsPlaceIdConfirmado)
+                        ModelState.AddModelError(nameof(model.Link_Endereco_Alvo), "O local retornado mudou. Confira e confirme novamente o endereço.");
+                    if (!ponto.RequerConfirmacao || ponto.PlaceId == model.GoogleMapsPlaceIdConfirmado)
+                    {
+                        model.Latitude=ponto.Latitude; model.Longitude=ponto.Longitude;
+                        ModelState.Remove(nameof(model.Latitude)); ModelState.Remove(nameof(model.Longitude));
+                    }
+                    // Sem confirmação do resultado por nome, preserva os valores manuais.
+
                 }
-                catch(ValidationException)
+                catch(ValidationException ex)
                 {
+                    if (!string.IsNullOrWhiteSpace(model.GoogleMapsPlaceIdConfirmado))
+                        ModelState.AddModelError(nameof(model.Link_Endereco_Alvo), ex.Message);
                     // Quando o Maps não resolve, valida os valores manuais enviados.
                 }
             }

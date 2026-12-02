@@ -206,9 +206,34 @@
     if (mapsLink) {
         const latitude = document.getElementById('Latitude');
         const longitude = document.getElementById('Longitude');
+        const referencia = document.getElementById('Referencia');
         const status = document.getElementById('maps-status');
+        const confirmar = document.getElementById('maps-confirmar');
+        const confirmado = document.getElementById('GoogleMapsPlaceIdConfirmado');
+        const bloquearCamposEndereco = bloqueado => {
+            [referencia, latitude, longitude].forEach(campo => {
+                campo.readOnly = bloqueado;
+                campo.style.backgroundColor = bloqueado ? '#e9ecef' : '';
+            });
+        };
+        let candidato;
+        const aplicar = result => {
+            bloquearCamposEndereco(true);
+            latitude.value = result.latitude;
+            longitude.value = result.longitude;
+            referencia.value = [result.nome, result.endereco].filter(Boolean).join(' — ');
+            referencia.dispatchEvent(new Event('input', { bubbles: true }));
+            confirmado.value = result.placeId || '';
+            confirmar.hidden = true;
+            mapsLink.setCustomValidity('');
+            status.textContent = '';
+            status.className = 'form-text';
+            status.hidden = true;
+        };
+        confirmar.addEventListener('click', () => { if (candidato) aplicar(candidato); });
         let timer, pending, version = 0;
         const consultar = async current => {
+            status.hidden = false;
             pending = new AbortController();
             try {
                 const response = await fetch(mapsLink.dataset.mapsUrl, {
@@ -223,27 +248,31 @@
                 if (current !== version) return;
                 if (!response.ok) throw new Error(result.mensagem || 'Não foi possível obter as coordenadas.');
                 mapsLink.setCustomValidity('');
-                latitude.readOnly = longitude.readOnly = true;
-                latitude.value = result.latitude;
-                longitude.value = result.longitude;
-                status.textContent = `Latitude: ${result.latitude} · Longitude: ${result.longitude}`;
-                status.className = 'form-text text-success';
+                if (result.requerConfirmacao) {
+                    candidato = result;
+                    confirmar.hidden = false;
+                    bloquearCamposEndereco(false);
+                    status.textContent = `Confira o local encontrado pela API: ${result.nome} — ${result.endereco}. Confirme para preencher as coordenadas ou informe-as manualmente.`;
+                    status.className = 'form-text';
+                } else aplicar(result);
             } catch (error) {
                 if (current !== version || error.name === 'AbortError') return;
                 status.textContent = error instanceof SyntaxError ? 'Não foi possível consultar o link. Verifique sua sessão e tente novamente.' : error.message;
                 status.className = 'form-text text-danger';
-                latitude.readOnly = longitude.readOnly = false;
+                bloquearCamposEndereco(false);
                 status.textContent += ' Preencha latitude e longitude manualmente.';
                 mapsLink.setCustomValidity('');
             }
         };
         mapsLink.addEventListener('input', () => {
+            status.hidden = false;
             clearTimeout(timer); pending?.abort();
+            candidato = null; confirmado.value = ''; confirmar.hidden = true;
             const current = ++version;
             const resumo = document.getElementById('link-alvo-resumo');
             if (resumo) resumo.value = mapsLink.value.trim();
             latitude.value = ''; longitude.value = '';
-            latitude.readOnly = longitude.readOnly = false;
+            bloquearCamposEndereco(false);
             status.className = 'form-text';
             mapsLink.setCustomValidity('');
             if (!mapsLink.value.trim()) { status.textContent = 'Cole o link de compartilhar do ponto no Google Maps.'; return; }

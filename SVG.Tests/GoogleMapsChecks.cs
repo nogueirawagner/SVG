@@ -8,53 +8,62 @@ public static class GoogleMapsChecks
     {
         int checks=0;
         void Check(bool value,string text){if(!value)throw new Exception(text);checks++;}
-        var handler=new MapsHandler(_=>new HttpResponseMessage(HttpStatusCode.OK));
+        const string local="{\"id\":\"ChIJteste\",\"displayName\":{\"text\":\"Residencial Gran Paris\"},\"formattedAddress\":\"Endereço de teste\",\"location\":{\"latitude\":-16.1160155,\"longitude\":-47.9917886}}";
+        var handler=new MapsHandler(request=>
+        {
+            if(request.RequestUri!.Host=="maps.app.goo.gl")
+            {
+                Check(!request.Headers.Contains("X-Goog-Api-Key"),"Chave vazou no redirecionamento.");
+                var redirect=new HttpResponseMessage(HttpStatusCode.Redirect);
+                redirect.Headers.Location=new Uri("https://www.google.com/maps/place/Residencial+Gran+Paris/");
+                return redirect;
+            }
+            Check(request.RequestUri.Host=="places.googleapis.com","Destino inesperado.");
+            Check(request.Headers.GetValues("X-Goog-Api-Key").Single()=="teste","Chave ausente.");
+            Check(request.Headers.Contains("X-Goog-FieldMask"),"Field mask ausente.");
+            return new(HttpStatusCode.OK){Content=new StringContent(request.Method==HttpMethod.Get?local:"{\"places\":["+local+"]}")};
+        });
         using var client=new HttpClient(handler);
-        var service=new GoogleMapsService(client);
+        var service=new GoogleMapsService(client,"teste");
         foreach(var link in new[]{
-            "https://www.google.com/maps/search/?api=1&query=-15.1234567%2C-48.1234567",
-            "https://maps.google.com/?q=-15.1234567,-48.1234567",
-            "https://www.google.com.br/maps/place/Local/@-20,-40,16z/data=!4m2!3d-15.1234567!4d-48.1234567"})
+            "https://www.google.com/maps/place/Residencial+Gran+Paris/@-16.1184167,-47.9924444,877m/data=!3m1!1e3!4m12!1m5!3m4!2zabc!8m2!3d-16.1184167!4d-47.9924444!3m5!1s0x9359850024ffe207:0xed9083d22dc24160!8m2!3d-16.1160155!4d-47.9917886!16sabc?entry=ttu",
+            "https://www.google.com/maps?q=-10,-20", "https://maps.app.goo.gl/exemplo"})
         {
-            var result=await service.ResolverAsync(link);
-            Check(result.Latitude==-15.1234567m && result.Longitude==-48.1234567m,"Coordenadas incorretas ou confundidas com o centro da câmera.");
+            var resultado=await service.ResolverAsync(link);
+            Check(resultado.Latitude==-16.1160155m && resultado.Longitude==-47.9917886m,"Coordenadas não vieram da API.");
+            Check(resultado.RequerConfirmacao && resultado.PlaceId=="ChIJteste","Busca textual sem conferência.");
         }
-        Check(handler.Calls==0,"Links com coordenadas não precisam de requisição externa.");
-        foreach(var link in new[]{"http://www.google.com/maps?q=1,2","https://google.com.evil.test/maps?q=1,2",
-            "https://127.0.0.1/maps?q=1,2","https://www.google.com:8443/maps?q=1,2","https://user@www.google.com/maps?q=1,2",
-            "https://www.google.com/url?q=https://example.com","https://www.google.com/maps?q=91,0"})
+        var detalhes=await service.ResolverAsync("https://www.google.com/maps/search/?query=local&query_place_id=ChIJteste");
+        Check(!detalhes.RequerConfirmacao,"Place ID exato não reconhecido.");
+        foreach(var link in new[]{"http://www.google.com/maps?q=1,2","https://google.com.evil.test/maps?q=1,2","https://127.0.0.1/maps?q=1,2","https://www.google.com:8443/maps?q=1,2","https://user@www.google.com/maps?q=1,2","https://www.google.com/maps/dir/A/B"})
         {
-            try { await service.ResolverAsync(link); throw new Exception("Link inválido aceito."); }
-            catch(ValidationException){ checks++; }
+            var antes=handler.Calls;
+            try{await service.ResolverAsync(link);throw new Exception("URL inválida aceita.");}
+            catch(ValidationException){Check(handler.Calls==antes,"URL inválida gerou requisição.");}
         }
-        Check(handler.Calls==0,"URL não permitida gerou acesso externo.");
-        var shortHandler=new MapsHandler(_=>Redirect("https://www.google.com/maps?q=-15,-48"));
-        using var shortClient=new HttpClient(shortHandler);
-        var shortResult=await new GoogleMapsService(shortClient).ResolverAsync("https://maps.app.goo.gl/exemplo");
-        Check(shortResult.Latitude==-15 && shortResult.Longitude==-48 && shortHandler.Calls==1,"Encurtador não expandido.");
-        var badHandler=new MapsHandler(_=>Redirect("https://127.0.0.1/private"));
-        using var badClient=new HttpClient(badHandler);
-        try{await new GoogleMapsService(badClient).ResolverAsync("https://goo.gl/maps/exemplo");throw new Exception("Redirecionamento externo aceito.");}
-        catch(ValidationException){Check(badHandler.Calls==1,"Destino não permitido foi acessado.");}
-        var loopHandler=new MapsHandler(_=>Redirect("https://maps.app.goo.gl/loop"));
-        using var loopClient=new HttpClient(loopHandler);
-        try{await new GoogleMapsService(loopClient).ResolverAsync("https://maps.app.goo.gl/loop");throw new Exception("Loop aceito.");}
-        catch(ValidationException){Check(loopHandler.Calls==6,"Limite de redirecionamentos não respeitado.");}
-        Check(GoogleMapsService.Extrair(new Uri("https://www.google.com/maps/place/Local/@-15,-48,16z"))==null,"Centro do mapa foi tratado como alvo.");
-        Check(GoogleMapsService.Extrair(new Uri("https://www.google.com/maps/dir/A/B/data=!3d1!4d2!3d3!4d4"))==null,"Rota ambígua foi aceita.");
-        Console.WriteLine($"Google Maps: {checks} verificações passaram (HTTP simulado, sem acesso externo).");
+        foreach(var resposta in new[]{"{}","{\"places\":[{},{}]}","{\"places\":[{}]}","invalid"})
+        {
+            using var invalidClient=new HttpClient(new MapsHandler(_=>new(HttpStatusCode.OK){Content=new StringContent(resposta)}));
+            try{await new GoogleMapsService(invalidClient,"teste").ResolverAsync("https://www.google.com/maps/place/Local/");throw new Exception("Resposta inválida aceita.");}
+            catch(ValidationException){checks++;}
+        }
+        foreach(var status in new[]{HttpStatusCode.Forbidden,HttpStatusCode.TooManyRequests})
+        {
+            using var deniedClient=new HttpClient(new MapsHandler(_=>new(status)));
+            try{await new GoogleMapsService(deniedClient,"teste").ResolverAsync("https://www.google.com/maps/place/Local/");throw new Exception("API recusada aceita.");}
+            catch(ValidationException){checks++;}
+        }
+        using var badClient=new HttpClient(new MapsHandler(_=>{var r=new HttpResponseMessage(HttpStatusCode.Redirect);r.Headers.Location=new Uri("https://127.0.0.1/private");return r;}));
+        try{await new GoogleMapsService(badClient,"teste").ResolverAsync("https://maps.app.goo.gl/exemplo");throw new Exception("Redirecionamento externo aceito.");}
+        catch(ValidationException){checks++;}
+        try{await new GoogleMapsService(client).ResolverAsync("https://www.google.com/maps/place/Local/");throw new Exception("Chave ausente aceita.");}
+        catch(ValidationException ex){Check(ex.Message.Contains("ApiKey"),"Configuração ausente sem diagnóstico.");}
+        Console.WriteLine($"Google Maps: {checks} verificações passaram (HTTP simulado).");
     }
-
-    private static HttpResponseMessage Redirect(string url)
-    {
-        var response=new HttpResponseMessage(HttpStatusCode.Redirect);
-        response.Headers.Location=new Uri(url);return response;
-    }
-
-    private sealed class MapsHandler(Func<HttpRequestMessage,HttpResponseMessage> response) : HttpMessageHandler
+    private sealed class MapsHandler(Func<HttpRequestMessage,HttpResponseMessage> response):HttpMessageHandler
     {
         public int Calls {get;private set;}
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)
-        { Calls++; return Task.FromResult(response(request)); }
+        {Calls++;return Task.FromResult(response(request));}
     }
 }

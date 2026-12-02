@@ -40,6 +40,8 @@ namespace SVG.Domain.Interfaces.Services
       if (existente != null)
         throw new Exception("Já existe um usuário com este login.");
 
+      usuario.DataHoraCriacao = DateTime.UtcNow;
+      usuario.DataHoraAlteracao = usuario.DataHoraCriacao;
       _usuarioRepository.Add(usuario);
     }
 
@@ -51,6 +53,7 @@ namespace SVG.Domain.Interfaces.Services
       if (!usuario.Ativo)
         throw new InvalidOperationException("Usuário inativo. Procure a administração.");
       usuario.PasswordHash = _passwordService.Hash(usuario, novaSenha);
+      usuario.DataHoraAlteracao = DateTime.UtcNow;
       _usuarioRepository.Update(usuario);
     }
 
@@ -60,6 +63,8 @@ namespace SVG.Domain.Interfaces.Services
         ?? throw new Exception("Usuário não encontrado");
 
       usuario.PasswordHash = _passwordService.Hash(usuario, pSenha);
+      usuario.DataHoraAlteracao = DateTime.UtcNow;
+      _usuarioRepository.Update(usuario);
     }
 
     public async Task AlterarSenhaAsync(int pUsuarioId, string pSenhaAtual, string pNovaSenha)
@@ -72,6 +77,7 @@ namespace SVG.Domain.Interfaces.Services
 
       usuario.PasswordHash = _passwordService.Hash(usuario, pNovaSenha);
 
+      usuario.DataHoraAlteracao = DateTime.UtcNow;
       _usuarioRepository.Update(usuario);
     }
 
@@ -79,6 +85,8 @@ namespace SVG.Domain.Interfaces.Services
     {
       usuario.PasswordHash = _passwordService.Hash(usuario, senha);
       GarantirRolePadrao(usuario);
+      usuario.DataHoraCriacao = DateTime.UtcNow;
+      usuario.DataHoraAlteracao = usuario.DataHoraCriacao;
       _usuarioRepository.Add(usuario);
     }
 

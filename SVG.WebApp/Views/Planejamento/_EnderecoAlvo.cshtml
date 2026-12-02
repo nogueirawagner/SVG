@@ -6,6 +6,8 @@
 <div class="col-12"><label asp-for="Link_Endereco_Alvo" class="form-label">Link do endereço do alvo (Google Maps)</label>
 <input asp-for="Link_Endereco_Alvo" type="url" class="form-control" maxlength="2048" placeholder="Cole o link do local no Google Maps" data-maps-url="@Url.Action("CoordenadasMaps")" aria-describedby="maps-status"/>
 
+<input asp-for="GoogleMapsPlaceIdConfirmado" type="hidden"/>
+<button type="button" id="maps-confirmar" class="btn btn-outline-primary mt-2" hidden>Confirmar este local</button>
 <p id="maps-status" class="form-text" role="status" aria-live="polite">@(Model.Latitude.HasValue && Model.Longitude.HasValue?$"Latitude: {Model.Latitude} · Longitude: {Model.Longitude}":"Selecione o ponto no Google Maps e cole o link de compartilhar. As coordenadas serão preenchidas automaticamente.")</p>
 </div>
 <div class="col-md-6"><label asp-for="Latitude" class="form-label">Latitude</label><input asp-for="Latitude" type="number" step="any" min="-90" max="90" required class="form-control"/><span asp-validation-for="Latitude" class="text-danger"></span></div>

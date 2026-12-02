@@ -84,7 +84,13 @@ public static class PlanejamentoWebChecks
             return pdfEmCache??=((Func<byte[]>)args[3]!)();
         };
         builder.Services.AddSingleton(pdfStorage);
-        builder.Services.AddSingleton<IGoogleMapsService>(new SVG.Infra.Services.GoogleMapsService(new HttpClient(new HttpClientHandler{AllowAutoRedirect=false})));
+        var exigirConfirmacaoMaps=false;
+        var maps=DispatchProxy.Create<IGoogleMapsService,RepositoryProxy>();
+        ((RepositoryProxy)(object)maps).Handler=(method,args)=>
+            ((string)args![0]!).Contains("100,0")
+                ? Task.FromException<XCoordenadasMaps>(new System.ComponentModel.DataAnnotations.ValidationException("Local não encontrado."))
+                : Task.FromResult(new XCoordenadasMaps(-15.1234567m,-48.1234567m,"local-teste","Nome teste","Endereço teste",exigirConfirmacaoMaps));
+        builder.Services.AddSingleton(maps);
         builder.Services.AddSingleton(repo);builder.Services.AddSingleton<IPlanejamentoService,PlanejamentoService>();
         builder.Services.AddSingleton<IPlanejamentoAppService,PlanejamentoAppService>();
         builder.Services.AddSingleton<IGeradorPlanejamentoPdf, SVG.Infra.Documentos.GeradorPlanejamentoPdf>();
@@ -190,6 +196,15 @@ public static class PlanejamentoWebChecks
         Check(entradaSalva?.HorarioBriefingDOE==TimeSpan.FromHours(4.5) && entradaSalva.HorarioSaidaDOE==TimeSpan.FromHours(5) && entradaSalva.HorarioBriefingDP==TimeSpan.FromHours(5.5),"Horários não convertidos.");
         Check(entradaSalva?.Link_Rota_DOE_Unidade_Apoio==form["Link_Rota_DOE_Unidade_Apoio"] && entradaSalva.Link_Localizacao_Hospital_1==form["Link_Localizacao_Hospital_1"] && entradaSalva.SocorristaAPH1=="Pessoa de teste" && entradaSalva.ResponsavelRelatorio=="Operador de teste","Campos do modelo não chegaram à persistência.");
         Check(entradaSalva?.Latitude==-15.1234567m && entradaSalva.Longitude==-48.1234567m,"Coordenadas do navegador não foram substituídas pelas do link.");
+        exigirConfirmacaoMaps=true;
+        form["GoogleMapsPlaceIdConfirmado"]="local-diferente";
+        var divergente=await client.PostAsync("/Planejamento/Salvar",new FormUrlEncodedContent(form));
+        Check(divergente.StatusCode==HttpStatusCode.OK,"Local diferente do confirmado foi aceito.");
+        form["GoogleMapsPlaceIdConfirmado"]="local-teste";
+        var confirmado=await client.PostAsync("/Planejamento/Salvar",new FormUrlEncodedContent(form));
+        Check(confirmado.StatusCode==HttpStatusCode.Redirect && entradaSalva?.Latitude==-15.1234567m,"Local confirmado não foi aplicado.");
+        form.Remove("GoogleMapsPlaceIdConfirmado");
+        exigirConfirmacaoMaps=false;
         var lookup=await client.PostAsync("/Planejamento/CoordenadasMaps",new FormUrlEncodedContent(new Dictionary<string,string>{{"__RequestVerificationToken",WebUtility.HtmlDecode(token)},{"link",form["Link_Endereco_Alvo"]}}));
         Check(lookup.StatusCode==HttpStatusCode.OK && (await lookup.Content.ReadAsStringAsync()).Contains("-15.1234567"),"Consulta automática falhou.");
         var noToken=await client.PostAsync("/Planejamento/CoordenadasMaps",new FormUrlEncodedContent(new Dictionary<string,string>{{"link",form["Link_Endereco_Alvo"]}}));

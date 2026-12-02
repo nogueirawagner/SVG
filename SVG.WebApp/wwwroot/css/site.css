@@ -20,3 +20,7 @@ html {
 body {
   margin-bottom: 60px;
 }
+
+#planejamento-form .validation-summary-valid {
+  display: none;
+}

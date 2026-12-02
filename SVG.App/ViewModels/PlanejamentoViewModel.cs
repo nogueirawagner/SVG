@@ -1,3 +1,6 @@
-using SVG.Domain.TiposEstruturados.Planejamento;
+﻿using SVG.Domain.TiposEstruturados.Planejamento;
 namespace SVG.App.ViewModels;
-public class PlanejamentoViewModel : XPlanejamentoEntrada { }
+public class PlanejamentoViewModel : XPlanejamentoEntrada
+{
+    public string? GoogleMapsPlaceIdConfirmado { get; set; }
+}

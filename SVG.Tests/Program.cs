@@ -17,8 +17,11 @@ if(args.Contains("--preparar-esquema-planejamento"))
     return;
 }
 if(args.Contains("--pdf-planejamento")){PlanejamentoPdfChecks.Run("tmp/pdfs/Planejamento-exemplo.pdf");return;}
+if(args.Contains("--usuario-datas")) { await UsuarioDatasChecks.Run(); return; }
 if(args.Contains("--cadastro")) { await CadastroChecks.Run(); return; }
+if(args.Contains("--google-maps")) { await GoogleMapsChecks.Run(); return; }
 await CadastroChecks.Run();
+await UsuarioDatasChecks.Run();
 var checks = 0;
 if(args.Contains("--planejamento-preview")) { await PlanejamentoWebChecks.Run(true); return; }
 void Check(bool ok, string description)

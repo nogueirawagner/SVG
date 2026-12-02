@@ -1,16 +1,13 @@
-using System.ComponentModel.DataAnnotations;
-using System.Globalization;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Net;
-using System.Text.RegularExpressions;
 using SVG.Domain.Interfaces.Services;
 using SVG.Domain.TiposEstruturados.Planejamento;
 
 namespace SVG.Infra.Services;
 
 // O HttpClient deve ter AllowAutoRedirect=false: cada destino é validado antes do acesso.
-public sealed class GoogleMapsService(HttpClient client) : IGoogleMapsService
+public sealed class GoogleMapsService(HttpClient client, string? serverApiKey = null) : IGoogleMapsService
 {
-    private const string Numero = @"[+-]?\d{1,3}(?:\.\d+)?";
     private const string SemCoordenadas = "Não foi possível identificar o ponto nesse link. No Google Maps, selecione o local e copie o link de compartilhar com o ponto marcado.";
 
     public async Task<XCoordenadasMaps> ResolverAsync(string link, CancellationToken cancellationToken = default)
@@ -22,8 +19,11 @@ public sealed class GoogleMapsService(HttpClient client) : IGoogleMapsService
         {
             for (var salto = 0; salto < 6; salto++)
             {
-                var coordenadas = Extrair(uri);
-                if (coordenadas != null) return coordenadas;
+                if (uri.AbsolutePath.Contains("/dir/", StringComparison.Ordinal))
+                    throw new ValidationException("Use o link de um local, não de uma rota.");
+                var consulta = GooglePlacesService.ObterConsulta(uri);
+                if (consulta != null)
+                    return await new GooglePlacesService(client, serverApiKey).ResolverAsync(consulta, timeout.Token);
                 // Só expande encurtadores e links Maps. Não lê nem interpreta HTML remoto.
                 using var request = new HttpRequestMessage(HttpMethod.Get, uri);
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
@@ -61,32 +61,4 @@ public sealed class GoogleMapsService(HttpClient client) : IGoogleMapsService
         return uri;
     }
 
-    public static XCoordenadasMaps? Extrair(Uri uri)
-    {
-        // Não confundir o centro da câmera (@latitude,longitude) com o ponto selecionado.
-        var path = Uri.UnescapeDataString(uri.AbsolutePath);
-        if (path.Contains("/dir/", StringComparison.Ordinal)) return null;
-        var data = Uri.UnescapeDataString(uri.PathAndQuery);
-        var pontos = Regex.Matches(data, $@"!3d({Numero})!4d({Numero})(?:!|&|$)");
-        if (pontos.Count == 1) return Coordenadas(pontos[0].Groups[1].Value, pontos[0].Groups[2].Value);
-        if (pontos.Count > 1) return null;
-        foreach (var par in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var partes = par.Split('=', 2);
-            if (partes.Length != 2 || partes[0] is not ("q" or "query")) continue;
-            var valor = Uri.UnescapeDataString(partes[1].Replace('+', ' '));
-            var match = Regex.Match(valor, $@"^\s*({Numero})\s*,\s*({Numero})\s*$");
-            if (match.Success) return Coordenadas(match.Groups[1].Value, match.Groups[2].Value);
-        }
-        return null;
-    }
-
-    private static XCoordenadasMaps Coordenadas(string lat, string lon)
-    {
-        if (!decimal.TryParse(lat, NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude)
-            || !decimal.TryParse(lon, NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude)
-            || latitude is < -90 or > 90 || longitude is < -180 or > 180)
-            throw new ValidationException("O link contém coordenadas inválidas.");
-        return new(decimal.Round(latitude, 7), decimal.Round(longitude, 7));
-    }
 }
