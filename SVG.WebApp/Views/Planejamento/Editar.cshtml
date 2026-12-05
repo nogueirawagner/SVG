@@ -8,10 +8,12 @@
 <form asp-action="Salvar" method="post" enctype="multipart/form-data" id="planejamento-form">
 <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
 <input asp-for="ID" type="hidden"/><input asp-for="Versao" type="hidden"/>
+<input asp-for="ExibirPlanejamentoCompleto" type="hidden"/>
 <div id="planejamento-grupos">
 @await Html.PartialAsync("_InformacoesPreliminares",Model)
 @await Html.PartialAsync("_IdentificacaoAlvo",Model)
 @await Html.PartialAsync("_EnderecoAlvo",Model)
+<div id="planejamento-etapas-completas" hidden="@(!Model.ExibirPlanejamentoCompleto)">
 @await Html.PartialAsync("_Imagens",Model)
 @await Html.PartialAsync("_QuadroFuncoes",Model)
 @await Html.PartialAsync("_QuadroHorarios",Model)
@@ -21,9 +23,16 @@
 @await Html.PartialAsync("_ResumoRotas",Model)
 @await Html.PartialAsync("_ResumoLocalizacoes",Model)
 </div>
+</div>
 <script type="application/json" id="planejamento-campos-invalidos">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewData.ModelState.Where(x=>x.Value!.Errors.Count>0).Select(x=>x.Key)))</script>
 <div class="alert alert-info">Ao finalizar, este planejamento ficará disponível somente para leitura. Confira os dados antes de finalizar.</div>
+<div id="planejamento-acoes-simplificadas" hidden="@(Model.ExibirPlanejamentoCompleto)">
+<button type="button" id="planejamento-expandir" class="btn btn-outline-primary me-2" aria-label="Exibir planejamento completo" title="Exibir demais etapas" aria-controls="planejamento-etapas-completas" aria-expanded="false">Planejamento Completo</button>
+<button type="submit" name="finalizar" value="true" class="btn btn-success">Salvar</button>
+</div>
+<div id="planejamento-acoes-completas" hidden="@(!Model.ExibirPlanejamentoCompleto)">
 <button type="submit" class="btn btn-primary">Salvar rascunho</button> <button type="submit" name="finalizar" value="true" class="btn btn-success">Salvar e finalizar</button>
+</div>
 </form>
 <template id="modelo-alvo">@await Html.PartialAsync("_AlvoEntrada",new XAlvoEntrada(),new ViewDataDictionary(ViewData){["Indice"]="__i__"})</template>
 <template id="modelo-integrante">@await Html.PartialAsync("_IntegranteEntrada",new XIntegranteEntrada(),new ViewDataDictionary(ViewData){["Indice"]="__i__"})</template>

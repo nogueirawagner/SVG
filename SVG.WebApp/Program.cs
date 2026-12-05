@@ -44,6 +44,7 @@ builder.Services
       options.AccessDeniedPath = "/Auth/Login";
       options.ExpireTimeSpan = TimeSpan.FromHours(8);
       options.SlidingExpiration = true;
+      options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     });
 
 builder.Services.AddMemoryCache();

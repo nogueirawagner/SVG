@@ -146,6 +146,18 @@
     };
     // Mantém os controles no DOM: recolher nunca descarta valores ou arquivos selecionados.
     const grupos = [];
+    const etapasCompletas = document.getElementById('planejamento-etapas-completas');
+    const exibirCompleto = () => {
+        etapasCompletas.hidden = false;
+        document.getElementById('ExibirPlanejamentoCompleto').value = 'true';
+        document.getElementById('planejamento-acoes-simplificadas').hidden = true;
+        document.getElementById('planejamento-acoes-completas').hidden = false;
+        document.getElementById('planejamento-expandir').setAttribute('aria-expanded', 'true');
+    };
+    document.getElementById('planejamento-expandir')?.addEventListener('click', () => {
+        exibirCompleto();
+        grupos[3]?.botao.focus();
+    });
     const abrirGrupo = grupo => grupos.forEach(item => {
         const aberto = item === grupo;
         item.corpo.hidden = !aberto;
@@ -157,7 +169,7 @@
         item.botao.setAttribute('aria-expanded', String(aberto));
         item.icone.textContent = aberto ? '−' : concluido ? '✓' : '+';
     });
-    document.querySelectorAll('#planejamento-grupos > section').forEach((section, index) => {
+    document.querySelectorAll('#planejamento-grupos > section, #planejamento-etapas-completas > section').forEach((section, index) => {
         const titulo = section.querySelector('h2');
         if (!titulo) return;
         const botao = document.createElement('button');
@@ -194,6 +206,7 @@
     });
     abrirGrupo(null);
     const revelarCampo = campo => {
+        if (etapasCompletas?.contains(campo)) exibirCompleto();
         const grupo = grupos.find(item => item.corpo.contains(campo));
         if (grupo) abrirGrupo(grupo);
     };

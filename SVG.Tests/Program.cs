@@ -20,6 +20,7 @@ if(args.Contains("--pdf-planejamento")){PlanejamentoPdfChecks.Run("tmp/pdfs/Plan
 if(args.Contains("--usuario-datas")) { await UsuarioDatasChecks.Run(); return; }
 if(args.Contains("--cadastro")) { await CadastroChecks.Run(); return; }
 if(args.Contains("--google-maps")) { await GoogleMapsChecks.Run(); return; }
+if(args.Length==3 && args[0]=="--etl-planejamento-maps") { await PlanejamentoEtlMaps.Run(args[1],args[2]); return; }
 await CadastroChecks.Run();
 await UsuarioDatasChecks.Run();
 var checks = 0;
