@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using SimpleInjector;
 using SimpleInjector.Lifestyles;
 using SVG.Infra.Context.SQLServer;
@@ -30,7 +31,8 @@ container.RegisterInstance<SVG.Domain.Interfaces.Services.IArmazenamentoAnexos>(
     new SVG.Infra.Storage.ArmazenamentoAnexosLocal(raizAnexos));
 container.RegisterInstance<SVG.Domain.Interfaces.Services.IGoogleMapsService>(
     new SVG.Infra.Services.GoogleMapsService(new HttpClient(new HttpClientHandler
-    { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(12) }, builder.Configuration["GoogleMaps:ApiKey"]));
+    { AllowAutoRedirect = false, UseCookies = false })
+    { Timeout = TimeSpan.FromSeconds(12) }, builder.Configuration["GoogleMaps:ApiKey"]));
 BootStrapper.RegisterServices(container);
 container.RegisterInstance(new VerificacaoCadastro(
     new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()), TimeProvider.System));
@@ -45,7 +47,24 @@ builder.Services
       options.ExpireTimeSpan = TimeSpan.FromHours(8);
       options.SlidingExpiration = true;
       options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+      options.Cookie.HttpOnly = true;
+      options.Cookie.SameSite = SameSiteMode.Lax;
     });
+
+
+builder.Services.AddAntiforgery(options =>
+{
+  options.Cookie.HttpOnly = true;
+  options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+  options.Cookie.SameSite = SameSiteMode.Strict;
+});
+
+builder.Services.Configure<CookieTempDataProviderOptions>(options =>
+{
+  options.Cookie.HttpOnly = true;
+  options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+  options.Cookie.SameSite = SameSiteMode.Lax;
+});
 
 builder.Services.AddMemoryCache();
 builder.Services.AddAuthorization();
