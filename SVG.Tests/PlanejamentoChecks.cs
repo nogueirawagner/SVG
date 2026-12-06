@@ -19,6 +19,7 @@ public static class PlanejamentoChecks
         var plan=new Planejamento{ID=4,Titulo="Exemplo",SecaoID=2,Versao=new byte[]{1,2,3},Endereco="Endereço histórico",Alvos=new List<PlanejamentoAlvo>{new(){AlvoID=10,Alvo=new Alvo{ID=10,Nome="Pessoa existente"},Observacoes="Contexto"}}};
         ((RepositoryProxy)(object)repo).Handler=(name,args)=>name switch {
             "Salvar"=>++writes,
+            "CadastrarAlvo"=>++writes,
             "Obter"=>plan,
             "BuscarAlvos"=>new List<XAlvoResumo>{new(10,"Pessoa existente",null,null,2)},
             _=>null
@@ -58,6 +59,18 @@ public static class PlanejamentoChecks
         e=Valid();e.Latitude=0;e.Longitude=0;Save(e,true);
         Save(new XPlanejamentoEntrada{Latitude=0,Longitude=0,Titulo="Rascunho sem alvos"});
         Check(writes==3,"Gravações válidas não chegaram ao repositório.");
+        foreach (var funcao in new string?[] { null, "", " " })
+        {
+            e=Valid();e.Integrantes=new(){new(){OperadorID=1,Funcao=funcao}};
+            var antes=writes;Save(e,true);
+            Check(writes==antes+1,"Função não preenchida deve permitir salvar o planejamento.");
+        }
+        Reject(()=>service.CadastrarAlvo(new(){Nome="Alvo sem CPF"},autor,Array.Empty<XAnexoAlvoEntrada>()));
+        Reject(()=>service.CadastrarAlvo(new(){Nome="Alvo inválido",CPF="11111111111"},autor,Array.Empty<XAnexoAlvoEntrada>()));
+        var independente=new XAlvoEntrada{Nome="Cadastro independente",CPF="529.982.247-25"};
+        var antesIndependente=writes;
+        service.CadastrarAlvo(independente,autor,Array.Empty<XAnexoAlvoEntrada>());
+        Check(writes==antesIndependente+1 && independente.CPF=="52998224725","Alvo com CPF válido não foi gravado independentemente.");
         e=Valid();e.HorarioBriefingDOE=TimeSpan.FromDays(1);Reject(()=>Save(e));
         e=Valid();e.Link_Rota_DP_Desemb="javascript:alert(1)";Reject(()=>Save(e));
         e=Valid();e.DistanciaRotaDPDesembKm=-1;Reject(()=>Save(e));

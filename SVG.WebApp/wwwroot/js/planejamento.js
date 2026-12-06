@@ -114,9 +114,26 @@
         if (e.persisted) return;
         previews.forEach(preview => preview.urls.forEach(url => URL.revokeObjectURL(url)));
     });
+    const separarCoordenadas = valor => {
+        const partes = /^\s*([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)\s*$/.exec(valor);
+        if (!partes || Math.abs(Number(partes[1])) > 90 || Math.abs(Number(partes[2])) > 180) return null;
+        return { latitude: partes[1], longitude: partes[2] };
+    };
+    const coordenadas = document.getElementById('Coordenadas');
+    if (coordenadas) {
+        const latitude = document.getElementById('Latitude');
+        const longitude = document.getElementById('Longitude');
+        coordenadas.value = latitude.value && longitude.value ? `${latitude.value}, ${longitude.value}` : '';
+        coordenadas.addEventListener('input', () => {
+            const ponto = separarCoordenadas(coordenadas.value);
+            latitude.value = ponto?.latitude || '';
+            longitude.value = ponto?.longitude || '';
+            coordenadas.setCustomValidity(ponto ? '' : 'Informe latitude e longitude válidas, separadas por vírgula. Exemplo: -15.828318, -47.971312.');
+        });
+    }
     const validarCampos = escopo => {
         validarArquivos();
-        form.querySelectorAll('input[required]:not([type]), input[type="text"][required], textarea[required]').forEach(input => input.setCustomValidity(input.value.trim() ? '' : 'Preencha este campo.'));
+        form.querySelectorAll('input[required]:not([type]), input[type="text"][required]:not(#Coordenadas), textarea[required]').forEach(input => input.setCustomValidity(input.value.trim() ? '' : 'Preencha este campo.'));
         const cpfs = new Set();
         form.querySelectorAll('[data-campo="CPF"]').forEach(input => {
             const cpf = input.value.replace(/[.\-]/g, '').trim();
@@ -193,15 +210,11 @@
         const grupo = { corpo, botao, icone, section, visitado: false, validado: false };
         grupos.push(grupo);
         botao.addEventListener('click', () => {
-            // Antes de avançar, valida também os grupos anteriores ainda não abertos.
+            // Valida apenas para sinalizar o grupo concluído, sem bloquear a navegação.
             const atual = grupos.find(item => !item.corpo.hidden);
-            const verificar = new Set([...(atual ? [atual] : []), ...grupos.slice(0, grupos.indexOf(grupo))]);
-            for (const item of verificar) {
-                const invalido = validarCampos(item.corpo);
-                item.validado = !invalido && item.visitado;
-                if (invalido) { abrirGrupo(item); invalido.focus(); invalido.reportValidity(); return; }
-            }
+            if (atual) atual.validado = !validarCampos(atual.corpo);
             abrirGrupo(corpo.hidden ? grupo : null);
+            form.dispatchEvent(new Event('planejamento:salvar-rascunho'));
         });
     });
     abrirGrupo(null);
@@ -211,7 +224,7 @@
         if (grupo) abrirGrupo(grupo);
     };
     const erros = JSON.parse(document.getElementById('planejamento-campos-invalidos')?.textContent || '[]');
-    const campoComErro = [...form.elements].find(campo => erros.includes(campo.name));
+    const campoComErro = erros.some(nome => ['Latitude', 'Longitude'].includes(nome)) ? coordenadas : [...form.elements].find(campo => erros.includes(campo.name));
     if (campoComErro) { revelarCampo(campoComErro); campoComErro.focus(); }
     // Valida após abrir o grupo, evitando controles inválidos invisíveis ao navegador.
     form.noValidate = true;
@@ -224,7 +237,7 @@
         const confirmar = document.getElementById('maps-confirmar');
         const confirmado = document.getElementById('GoogleMapsPlaceIdConfirmado');
         const bloquearCamposEndereco = bloqueado => {
-            [referencia, latitude, longitude].forEach(campo => {
+            [referencia, coordenadas].forEach(campo => {
                 campo.readOnly = bloqueado;
                 campo.style.backgroundColor = bloqueado ? '#e9ecef' : '';
             });
@@ -234,6 +247,8 @@
             bloquearCamposEndereco(true);
             latitude.value = result.latitude;
             longitude.value = result.longitude;
+            coordenadas.value = `${result.latitude}, ${result.longitude}`;
+            coordenadas.setCustomValidity('');
             referencia.value = [result.nome, result.endereco].filter(Boolean).join(' — ');
             referencia.dispatchEvent(new Event('input', { bubbles: true }));
             confirmado.value = result.placeId || '';
@@ -284,7 +299,7 @@
             const current = ++version;
             const resumo = document.getElementById('link-alvo-resumo');
             if (resumo) resumo.value = mapsLink.value.trim();
-            latitude.value = ''; longitude.value = '';
+            latitude.value = ''; longitude.value = ''; coordenadas.value = ''; coordenadas.setCustomValidity('');
             bloquearCamposEndereco(false);
             status.className = 'form-text';
             mapsLink.setCustomValidity('');
@@ -293,10 +308,13 @@
             status.textContent = 'Buscando coordenadas…';
             timer = setTimeout(() => consultar(current), 600);
         });
+        form.addEventListener('planejamento:pronto', () => {
+        if (latitude.value && longitude.value) { bloquearCamposEndereco(Boolean(confirmado.value)); return; }
         if (mapsLink.value.trim()) {
             mapsLink.setCustomValidity('Aguarde a consulta das coordenadas antes de continuar.');
             consultar(++version);
         }
+        });
     }
     const reindexar = container => {
         [...container.children].forEach((row, i) => {
@@ -390,7 +408,7 @@
             botao.dataset.incluirOperador = String(op.ID);
             botao.setAttribute('aria-label', `Adicionar ${op.Nome}`);
             botao.addEventListener('click', () => {
-                if (incluirOperador(op)) document.getElementById('integrantes-secao-status').textContent = `${op.Nome} adicionado(a). Preencha a função do integrante.`;
+                if (incluirOperador(op)) document.getElementById('integrantes-secao-status').textContent = `${op.Nome} adicionado(a).`;
                 atualizarBotoesOperadores();
             });
             item.append(nome, botao);
@@ -409,7 +427,7 @@
         atualizarBotoesOperadores();
         status.textContent = operadores.length === 0 ? 'Esta seção não possui operadores.' :
             incluidos === 0 ? 'Todos os operadores desta seção já estão incluídos.' :
-            `${incluidos} operador(es) adicionado(s). Preencha a função de cada integrante.`;
+            `${incluidos} operador(es) adicionado(s).`;
     });
     document.addEventListener('click', e => {
         const add = e.target.closest('[data-adicionar]');
@@ -437,7 +455,7 @@
         document.querySelectorAll('[data-colecao]').forEach(reindexar);
         alterado = false;
     });
-    window.addEventListener('beforeunload', e => { if (alterado) { e.preventDefault(); e.returnValue = ''; } });
+
     let request = 0;
     document.getElementById('buscar-alvo').addEventListener('click', async e => {
         const output = document.getElementById('resultado-alvos');
@@ -468,5 +486,81 @@
                 }); output.append(button);
             }
         } catch { if (current === request) output.textContent = 'Não foi possível consultar. Verifique sua sessão e tente novamente.'; }
+    });
+
+    const atualizarSalvarAlvo = () => form.querySelectorAll('[data-salvar-alvo]').forEach(botao => {
+        const row = botao.closest('.registro');
+        const cpf = row.querySelector('[data-campo="CPF"]');
+        validarCampos(row);
+        botao.hidden = !cpf?.value.trim() || !cpf.validity.valid;
+    });
+    form.addEventListener('input', e => { if (e.target.matches('[data-campo="CPF"]')) atualizarSalvarAlvo(); });
+    atualizarSalvarAlvo();
+    // Restaura apenas controles gerados pelos templates locais; nunca injeta HTML armazenado.
+    form.addEventListener('planejamento:restaurar', e => {
+        const estado = e.detail;
+        const modelos = { alvos: 'modelo-alvo', integrantes: 'modelo-integrante', itens: 'modelo-item' };
+        for (const [id, registros] of Object.entries(estado.colecoes || {})) {
+            if (!modelos[id] || !Array.isArray(registros) || registros.length > 150) continue;
+            const container = document.getElementById(id);
+            container.replaceChildren();
+            for (const registro of registros) {
+                const row = adicionar(id, modelos[id]);
+                if (registro.removivel === false) row.querySelector('[data-remover]')?.remove();
+                if (id === 'alvos' && registro.existente) {
+                    row.querySelector('.campos-novo')?.remove();
+                    row.querySelector('[data-salvar-alvo]')?.remove();
+                    row.querySelector('.nome-alvo').textContent = registro.nome || 'Alvo cadastrado';
+                    row.dataset.existente = 'true';
+                }
+            }
+        }
+        for (const valor of estado.controles || []) {
+            const campo = [...form.elements].find(c => (valor.nome ? c.name === valor.nome : c.id === valor.id) && c.type === valor.tipo);
+            if (!campo || ['__RequestVerificationToken','__rascunhoRevisao','ID','Versao'].includes(campo.name) || campo.type === 'file') continue;
+            if (campo.type === 'checkbox' || campo.type === 'radio') campo.checked = valor.marcado;
+            else campo.value = valor.valor;
+        }
+        if (document.getElementById('ExibirPlanejamentoCompleto').value === 'true') exibirCompleto();
+        atualizarBotoesOperadores();
+        atualizarSalvarAlvo();
+        alterado = true;
+    });
+    form.addEventListener('click', async e => {
+        const botao = e.target.closest('[data-salvar-alvo]');
+        if (!botao || botao.disabled) return;
+        const row = botao.closest('.registro');
+        const status = row.querySelector('[data-status-alvo]');
+        const invalido = validarCampos(row);
+        if (invalido) { invalido.reportValidity(); return; }
+        botao.disabled = true; row.inert = true;
+        status.textContent = 'Salvando alvo…';
+        const tarefa = (async () => {
+            try {
+                const dados = new FormData();
+                dados.set('__RequestVerificationToken', form.elements.__RequestVerificationToken.value);
+                row.querySelectorAll('[data-campo]').forEach(c => { if (c.dataset.campo !== 'AlvoID') dados.set(c.dataset.campo, c.value); });
+                row.querySelectorAll('input[type=file]').forEach(c => [...c.files].forEach(f => dados.append(c.hasAttribute('data-foto') ? 'Foto' : 'Anexos', f)));
+                const resposta = await fetch(form.dataset.alvoSalvar, { method: 'POST', body: dados });
+                if (resposta.redirected) throw new Error('Sua sessão expirou. Entre novamente antes de salvar.');
+                const resultado = await resposta.json();
+                if (!resposta.ok) throw new Error(resultado.mensagem || 'Não foi possível confirmar o cadastro. Pesquise antes de tentar novamente.');
+                row.querySelector('[data-campo="AlvoID"]').value = resultado.id;
+                row.querySelectorAll('input[type=file]').forEach(c => { limparPreview(c); c.value = ''; });
+                row.querySelector('.campos-novo')?.remove();
+                row.querySelector('.nome-alvo').textContent = resultado.nome;
+                row.dataset.existente = 'true';
+                botao.remove();
+                status.textContent = 'Alvo salvo. Já pode ser encontrado na pesquisa. O vínculo será gravado ao salvar o planejamento.';
+                form.dispatchEvent(new Event('input', { bubbles: true }));
+            } catch (erro) {
+                status.textContent = erro.message || 'Não foi possível confirmar o cadastro. Pesquise o alvo antes de tentar novamente.';
+                botao.disabled = false;
+            }
+        })();
+        form.dispatchEvent(new CustomEvent('planejamento:tarefa', { detail: tarefa }));
+        await tarefa;
+        row.inert = false;
+        form.dispatchEvent(new Event('planejamento:salvar-rascunho'));
     });
 })();

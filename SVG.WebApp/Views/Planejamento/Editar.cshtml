@@ -1,11 +1,14 @@
 ﻿@model SVG.App.ViewModels.PlanejamentoViewModel
+@inject SVG.WebApp.Configurations.IUserContext Usuario
 @using Microsoft.AspNetCore.Mvc.ViewFeatures
 @using SVG.Domain.TiposEstruturados.Planejamento
 @{ ViewData["Title"]=Model.ID==0?"Novo planejamento":"Editar planejamento"; }
 <div class="container py-4">
 <a asp-action="Index">Voltar</a><h1 class="mt-3">@ViewData["Title"]</h1>
 <p class="text-muted">Informe o endereço e adicione os alvos associados. Os dados só serão gravados ao salvar.</p>
-<form asp-action="Salvar" method="post" enctype="multipart/form-data" id="planejamento-form">
+<form asp-action="Salvar" method="post" enctype="multipart/form-data" id="planejamento-form" data-rascunho-salvar="@Url.Action("SalvarRascunhoAutomatico",new {id=Model.ID})" data-rascunho-recuperar="@Url.Action("RecuperarRascunho",new {id=Model.ID})" data-rascunho-chave="@(string.IsNullOrWhiteSpace(Usuario.Matricula)?Usuario.UserName:Usuario.Matricula):@Model.ID" data-alvo-salvar="@Url.Action("CadastrarAlvo")">
+<input type="hidden" name="__rascunhoRevisao" value=""/>
+<p id="rascunho-status" class="form-text" role="status" aria-live="polite">Preparando recuperação e salvamento automático…</p>
 <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
 <input asp-for="ID" type="hidden"/><input asp-for="Versao" type="hidden"/>
 <input asp-for="ExibirPlanejamentoCompleto" type="hidden"/>
@@ -28,7 +31,11 @@
 <div class="alert alert-info">Ao finalizar, este planejamento ficará disponível somente para leitura. Confira os dados antes de finalizar.</div>
 <div id="planejamento-acoes-simplificadas" hidden="@(Model.ExibirPlanejamentoCompleto)">
 <button type="button" id="planejamento-expandir" class="btn btn-outline-primary me-2" aria-label="Exibir planejamento completo" title="Exibir demais etapas" aria-controls="planejamento-etapas-completas" aria-expanded="false">Planejamento Completo</button>
-<button type="submit" name="finalizar" value="true" class="btn btn-success">Salvar</button>
+@if(Model.ID > 0)
+{
+<button type="submit" class="btn btn-primary">Salvar rascunho</button>
+}
+<button type="submit" name="finalizar" value="true" class="btn btn-success">@(Model.ID > 0 ? "Salvar e finalizar" : "Salvar")</button>
 </div>
 <div id="planejamento-acoes-completas" hidden="@(!Model.ExibirPlanejamentoCompleto)">
 <button type="submit" class="btn btn-primary">Salvar rascunho</button> <button type="submit" name="finalizar" value="true" class="btn btn-success">Salvar e finalizar</button>
@@ -39,4 +46,4 @@
 <template id="modelo-item">@await Html.PartialAsync("_ItemEntrada",new XItemEntrada(),new ViewDataDictionary(ViewData){["Indice"]="__i__"})</template>
 </div>
 @await Html.PartialAsync("_VisualizadorMidia")
-@section Scripts{<script src="~/js/planejamento.js" asp-append-version="true"></script>}
+@section Scripts{<script src="~/js/planejamento.js" asp-append-version="true"></script><script src="~/js/planejamento-rascunho.js" asp-append-version="true"></script>}

@@ -40,6 +40,28 @@ public class PlanejamentoService(IPlanejamentoRepository repository) : IPlanejam
         }
         return repository.Salvar(e, autor, fotos, finalizar, anexos);
     }
+    public int CadastrarAlvo(XAlvoEntrada alvo,XAutorPlanejamento autor,IReadOnlyList<XAnexoAlvoEntrada> arquivos)
+    {
+        if(autor.OperadorID<=0)throw new UnauthorizedAccessException();
+        if(alvo.AlvoID.HasValue)throw new ValidationException("Use a pesquisa para vincular um alvo já cadastrado.");
+        ValidarAlvo(alvo);
+        if(alvo.CPF==null)throw new ValidationException("Informe um CPF válido para salvar o alvo separadamente.");
+        if(arquivos.Count>50 || arquivos.Sum(a=>(long)a.Conteudo.Length)>100L*1024*1024 || arquivos.Count(a=>a.FotoPrincipal)>1)
+            throw new ValidationException("Limite de anexos excedido.");
+        foreach(var a in arquivos)
+            if(a.Conteudo.Length>(a.FotoPrincipal?5L:50L)*1024*1024 || (a.FotoPrincipal?TipoFoto(a.Conteudo):TipoArquivo(a.Conteudo))==null)
+                throw new ValidationException("Foto principal: JPEG/PNG até 5 MB. Anexos: JPEG, PNG, MP4 ou WebM até 50 MB.");
+        return repository.CadastrarAlvo(alvo,autor,arquivos);
+    }
+    private static void ValidarAlvo(XAlvoEntrada a)
+    {
+        Validator.ValidateObject(a, new ValidationContext(a), true);
+        if (a.AlvoID is <= 0) throw new ValidationException("Alvo existente inválido.");
+        if (!a.AlvoID.HasValue && string.IsNullOrWhiteSpace(a.Nome)) throw new ValidationException("Informe o nome ou a identificação provisória de cada novo alvo.");
+        a.CPF = NormalizarCpf(a.CPF);
+        if (a.CPF != null && !CpfValido(a.CPF)) throw new ValidationException("CPF inválido. Corrija ou deixe em branco quando desconhecido.");
+        if (a.DataNascimento > DateTime.Today) throw new ValidationException("Data de nascimento futura.");
+    }
     public static void Validar(XPlanejamentoEntrada e, XAutorPlanejamento autor, IReadOnlyList<XAnexoAlvoEntrada> fotos, bool finalizar)
     {
         if (autor.OperadorID <= 0) throw new ValidationException("É necessário um operador vinculado ao usuário para gravar.");
@@ -58,12 +80,7 @@ public class PlanejamentoService(IPlanejamentoRepository repository) : IPlanejam
                 throw new ValidationException("Informe horários entre 00:00 e 23:59.");
         foreach (var a in e.Alvos)
         {
-            Validator.ValidateObject(a, new ValidationContext(a), true);
-            if (a.AlvoID is <= 0) throw new ValidationException("Alvo existente inválido.");
-            if (!a.AlvoID.HasValue && string.IsNullOrWhiteSpace(a.Nome)) throw new ValidationException("Informe o nome ou a identificação provisória de cada novo alvo.");
-            a.CPF = NormalizarCpf(a.CPF);
-            if (a.CPF != null && !CpfValido(a.CPF)) throw new ValidationException("CPF inválido. Corrija ou deixe em branco quando desconhecido.");
-            if (a.DataNascimento > DateTime.Today) throw new ValidationException("Data de nascimento futura.");
+            ValidarAlvo(a);
         }
         if (e.Alvos.Where(a=>a.AlvoID.HasValue).GroupBy(a=>a.AlvoID).Any(g=>g.Count()>1)
             || e.Alvos.Where(a=>a.CPF!=null).GroupBy(a=>a.CPF).Any(g=>g.Count()>1))

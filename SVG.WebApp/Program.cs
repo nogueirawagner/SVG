@@ -33,6 +33,9 @@ container.RegisterInstance<SVG.Domain.Interfaces.Services.IGoogleMapsService>(
     new SVG.Infra.Services.GoogleMapsService(new HttpClient(new HttpClientHandler
     { AllowAutoRedirect = false, UseCookies = false })
     { Timeout = TimeSpan.FromSeconds(12) }, builder.Configuration["GoogleMaps:ApiKey"]));
+container.RegisterInstance<SVG.Domain.Interfaces.Services.IArmazenamentoRascunhoPlanejamento>(
+    new SVG.Infra.Storage.ArmazenamentoRascunhoPlanejamentoLocal(
+        builder.Configuration["PlanejamentoRascunhos:Raiz"] ?? Path.Combine(raizAnexos, "RascunhosPlanejamento")));
 BootStrapper.RegisterServices(container);
 container.RegisterInstance(new VerificacaoCadastro(
     new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()), TimeProvider.System));

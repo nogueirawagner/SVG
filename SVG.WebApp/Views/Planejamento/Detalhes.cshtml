@@ -45,3 +45,9 @@
 </div>
 <div class="container pb-4">@if(Model.Situacao=="Finalizado"){<a class="btn btn-outline-danger" asp-action="GerarPdf" asp-route-id="@Model.ID"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Baixar PDF</a>}else{<button type="button" class="btn btn-outline-danger" disabled title="Disponível após finalizar o planejamento"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Baixar PDF</button>}</div>
 @section Scripts{<script src="~/js/planejamento.js" asp-append-version="true"></script>}
+
+@if(TempData["RascunhoConcluido"] is string chaveRascunho)
+{
+<div hidden id="rascunho-concluido" data-chave="@chaveRascunho" data-quando="@TempData["RascunhoConcluidoEm"]"></div>
+<script src="~/js/planejamento-rascunho.js" asp-append-version="true"></script>
+}

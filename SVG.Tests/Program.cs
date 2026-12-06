@@ -120,6 +120,7 @@ Console.WriteLine($"{checks} verificações passaram.");
 PlanejamentoChecks.Run();
 await GoogleMapsChecks.Run();
 PlanejamentoStorageChecks.Run();
+PlanejamentoRascunhoChecks.Run();
 PlanejamentoSchemaChecks.Run();
 PlanejamentoPdfChecks.Run();
 PlanejamentoPdfCacheChecks.Run();

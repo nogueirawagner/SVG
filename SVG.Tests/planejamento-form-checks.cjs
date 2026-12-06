@@ -45,19 +45,31 @@ inputs = [field({ name: 'AnexosPlanejamento_1', files: Array.from({ length: 3 },
 assert.equal(validate(), inputs[0]);
 inputs[0].files = [];
 assert.equal(validate(), undefined);
-// A navegação deve manter aberto o primeiro grupo inválido e só avançar após correção.
+// Mesmo com o grupo atual inválido, permite abrir outro ou recolher o atual.
 const grupos = [0, 1, 2].map(index => ({ corpo: { hidden: index !== 0, index } }));
-let invalid = true, focused = false, reported = false;
-const navigation = vm.createContext({ grupos, grupo: grupos[2], corpo: grupos[2].corpo,
-    validarCampos: corpo => invalid && corpo.index === 1 ? { focus() { focused = true; }, reportValidity() { reported = true; } } : null,
+let invalid = true;
+const navigation = vm.createContext({ form: { dispatchEvent() {} }, Event, grupos, grupo: grupos[2], corpo: grupos[2].corpo,
+    validarCampos: () => invalid ? {} : null,
     abrirGrupo: grupo => grupos.forEach(item => item.corpo.hidden = item !== grupo)
 });
 const body = extract('            const atual = grupos.find', '        });\n    });\n    abrirGrupo(null);');
 vm.runInContext('this.navigate = () => {' + body + '};', navigation);
 navigation.navigate();
-assert.equal(grupos[1].corpo.hidden, false);
-assert.ok(focused && reported);
+assert.equal(grupos[2].corpo.hidden, false);
+assert.equal(grupos[0].validado, false);
+navigation.navigate();
+assert.ok(grupos.every(item => item.corpo.hidden));
 invalid = false;
 navigation.navigate();
-assert.equal(grupos[2].corpo.hidden, false);
-console.log('Validações de campos/anexos e bloqueio de navegação: verificações passaram.');
+navigation.navigate();
+assert.equal(grupos[2].validado, true);
+console.log('Validações de campos/anexos e navegação livre: verificações passaram.');
+
+vm.runInContext(extract('    const separarCoordenadas =', '    const coordenadas =') + '\nthis.parseCoordinates = separarCoordenadas;', context);
+const parse = context.parseCoordinates;
+assert.equal(parse('-15.82831820291852, -47.971312399999995').longitude, '-47.971312399999995');
+assert.equal(parse('  -15.82831820291852 , -47.971312399999995  ').latitude, '-15.82831820291852');
+assert.equal(parse('0, 0').latitude, '0');
+assert.ok(parse('-90, 180'));
+for (const value of ['', '91, 0', '0, -181', '-15,828, -47,971', 'abc', '1, 2, 3', '1, Infinity']) assert.equal(parse(value), null);
+console.log('Coordenadas combinadas: formato, limites e precisão verificados.');

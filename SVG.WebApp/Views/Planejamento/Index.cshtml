@@ -5,6 +5,8 @@
     <div class="d-flex justify-content-between align-items-center mb-4"><div><h1>Planejamento operacional</h1><p class="text-muted">Cadastre um planejamento ou consulte o histórico de um alvo.</p></div>
     <div class="d-flex gap-2"><a asp-action="Mapa" class="btn btn-outline-primary">Ver mapa</a>
     @if(User.IsInRole("Admin") || User.IsInRole("Operador")){<a asp-action="Criar" class="btn btn-primary">Novo planejamento</a>}</div></div>
+    @if(ViewBag.RascunhoNovo == true){<div class="alert alert-info">Você tem um planejamento em preenchimento. <a asp-action="Criar">Continuar rascunho automático</a></div>}
+    @if(ViewBag.RascunhoNovo != true && Usuario.OperadorId.HasValue){<div hidden id="rascunho-local-index" data-chave="@(string.IsNullOrWhiteSpace(Usuario.Matricula)?Usuario.UserName:Usuario.Matricula):0" class="alert alert-info">Há uma cópia de planejamento neste navegador. <a asp-action="Criar">Recuperar preenchimento</a></div>}
     @if(TempData["Sucesso"] is string sucesso){<div class="alert alert-success">@sucesso</div>}
     @if(TempData["Erro"] is string erro){<div class="alert alert-warning">@erro</div>}
     @if(ViewBag.Aviso is string aviso){<div class="alert alert-info">@aviso</div>}
@@ -37,8 +39,8 @@
     }
     <h2 class="h4">Planejamentos recentes</h2>
     <p class="text-muted">Últimos 100 registros. A seção não restringe a consulta.</p>
-    <div class="table-responsive"><table class="table table-striped"><thead><tr><th>Planejamento</th><th>Data</th><th>Seção</th><th>Situação</th><th>Alvos</th><th class="text-center">PDF</th><th class="text-center">Ações</th></tr></thead><tbody>
-    @foreach(var p in Model){var podeAlterar=Usuario.OperadorId.HasValue && (User.IsInRole("Admin") || User.IsInRole("Operador")) && (Usuario.IsAdmin || p.CriadorOperadorID==Usuario.OperadorId);<tr><td><a asp-action="Detalhes" asp-route-id="@p.ID">@p.Titulo</a></td><td>@p.DataPrevista?.ToString("dd/MM/yyyy HH:mm")</td><td>@p.Secao</td><td>@p.Situacao</td><td>@p.QuantidadeAlvos</td><td class="text-center">@if(p.Situacao=="Finalizado"){<a class="btn btn-outline-danger btn-sm" asp-action="GerarPdf" asp-route-id="@p.ID" title="Baixar PDF" aria-label="Baixar PDF de @p.Titulo"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></a>}else{<button type="button" class="btn btn-outline-danger btn-sm" disabled title="PDF disponível após finalizar o planejamento" aria-label="PDF indisponível em rascunho"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></button>}</td><td class="text-center text-nowrap">
+    <div class="table-responsive"><table class="table table-striped"><thead><tr><th>Planejamento</th><th>Data</th><th>Seção</th><th>Responsável pela criação</th><th>Situação</th><th>Alvos</th><th class="text-center">PDF</th><th class="text-center">Ações</th></tr></thead><tbody>
+    @foreach(var p in Model){var podeAlterar=Usuario.OperadorId.HasValue && (User.IsInRole("Admin") || User.IsInRole("Operador")) && (Usuario.IsAdmin || p.CriadorOperadorID==Usuario.OperadorId);<tr><td><a asp-action="Detalhes" asp-route-id="@p.ID">@p.Titulo</a></td><td>@p.DataPrevista?.ToString("dd/MM/yyyy HH:mm")</td><td>@p.Secao</td><td>@(p.CriadorNome ?? "Não informado")</td><td>@p.Situacao</td><td>@p.QuantidadeAlvos</td><td class="text-center">@if(p.Situacao=="Finalizado"){<a class="btn btn-outline-danger btn-sm" asp-action="GerarPdf" asp-route-id="@p.ID" title="Baixar PDF" aria-label="Baixar PDF de @p.Titulo"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></a>}else{<button type="button" class="btn btn-outline-danger btn-sm" disabled title="PDF disponível após finalizar o planejamento" aria-label="PDF indisponível em rascunho"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></button>}</td><td class="text-center text-nowrap">
     @if(podeAlterar && p.Situacao=="Rascunho"){
         <a class="btn btn-outline-primary btn-sm" asp-action="Editar" asp-route-id="@p.ID" title="Editar" aria-label="Editar @p.Titulo"><i class="bi bi-pencil" aria-hidden="true"></i></a>
     }else{
@@ -57,6 +59,7 @@
 </div>
 
 @section Scripts {
+<script src="~/js/planejamento-rascunho.js" asp-append-version="true"></script>
 <script>
 document.querySelectorAll('[data-excluir-planejamento]').forEach(form => form.addEventListener('submit', event => {
     if (!confirm(`Excluir "${form.dataset.titulo}"? Serão removidos o planejamento, seus vínculos, itens, equipe e anexos próprios. Os cadastros e anexos dos alvos serão preservados. Esta ação não pode ser desfeita.`)) event.preventDefault();

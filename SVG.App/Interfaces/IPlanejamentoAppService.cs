@@ -7,6 +7,7 @@ public interface IPlanejamentoAppService
     Planejamento? Obter(int id);
     PlanejamentoViewModel? PrepararEdicao(int id);
     Alvo? ObterAlvo(int id);
+    int CadastrarAlvo(XAlvoEntrada alvo, XAutorPlanejamento autor, IReadOnlyList<XAnexoAlvoEntrada> arquivos);
     AnexoAlvo? ObterFoto(int id);
     AnexoPlanejamento? ObterAnexo(int id);
     AnexoAlvo? ObterAnexoAlvo(int id);

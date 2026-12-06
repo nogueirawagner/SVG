@@ -15,11 +15,13 @@ namespace SVG.WebApp.Controllers;
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class PlanejamentoController(IPlanejamentoAppService service, IOperadorAppService operadores,
     IViaturaAppService viaturas, ISessaoAppService sessoes, IUserContext usuario, ILogger<PlanejamentoController> logger, SVG.Domain.Interfaces.Services.IArmazenamentoAnexos armazenamento,
-    SVG.Domain.Interfaces.Services.IGoogleMapsService googleMaps, IPlanejamentoDocumentoAppService documentos) : Controller
+    SVG.Domain.Interfaces.Services.IGoogleMapsService googleMaps, IPlanejamentoDocumentoAppService documentos,
+    SVG.Domain.Interfaces.Services.IArmazenamentoRascunhoPlanejamento rascunhos) : Controller
 {
     [HttpGet]
     public IActionResult Index(string? termo, bool minhaSecao=false)
     {
+        ViewBag.RascunhoNovo=usuario.OperadorId.HasValue && rascunhos.Existe(ChaveRascunho,0);
         ViewBag.Termo=termo; ViewBag.MinhaSecao=minhaSecao;
         ViewBag.Resultados=service.BuscarAlvos(termo??"");
         var secao=usuario.OperadorId.HasValue?operadores.GetById(usuario.OperadorId.Value)?.SessaoID:null;
@@ -203,6 +205,11 @@ public class PlanejamentoController(IPlanejamentoAppService service, IOperadorAp
             if(ModelState.IsValid)
             {
                 var id=service.Salvar(model,new XAutorPlanejamento(usuario.OperadorId.Value,usuario.IsAdmin),fotos,finalizar,anexos);
+                var revisao=Request.Form["__rascunhoRevisao"].ToString();
+                try { if(!string.IsNullOrEmpty(revisao))rascunhos.Excluir(ChaveRascunho,model.ID,revisao); }
+                catch(Exception ex) { logger.LogWarning(ex,"Falha ao limpar cópia de recuperação do planejamento {ID}",model.ID); }
+                TempData["RascunhoConcluido"]=Request.Form["__rascunhoLocal"].ToString();
+                TempData["RascunhoConcluidoEm"]=DateTimeOffset.UtcNow.ToString("O");
                 TempData["Sucesso"]=finalizar?"Planejamento finalizado. O registro está disponível para consulta.":"Rascunho salvo.";
                 return RedirectToAction(nameof(Detalhes),new{id});
             }
@@ -224,6 +231,79 @@ public class PlanejamentoController(IPlanejamentoAppService service, IOperadorAp
         }
         if(model.ID>0)ViewBag.AnexosPlanejamento=service.Obter(model.ID)?.Anexos;
         Combos(); return View("Editar",model);
+    }
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles="Admin,Operador")]
+    [RequestSizeLimit(105 * 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit=105 * 1024 * 1024)]
+    public async Task<IActionResult> CadastrarAlvo(XAlvoEntrada alvo)
+    {
+        if(!usuario.OperadorId.HasValue)return Forbid();
+        if(!ModelState.IsValid)return BadRequest(new {mensagem="Confira os dados do alvo."});
+        try
+        {
+            if(Request.Form.Files.Sum(f=>f.Length)>100L*1024*1024)return BadRequest(new {mensagem="Limite de 100 MB por cadastro."});
+            var arquivos=new List<XAnexoAlvoEntrada>();
+            foreach(var file in Request.Form.Files.Where(f=>f.Length>0))
+            {
+                if(file.Name!="Foto" && file.Name!="Anexos")return BadRequest();
+                if(file.Length>50L*1024*1024)return BadRequest();
+                using var memoria=new MemoryStream();await file.CopyToAsync(memoria);
+                arquivos.Add(new(0,file.FileName,memoria.ToArray(),file.Name=="Foto"));
+            }
+            var id=service.CadastrarAlvo(alvo,new(usuario.OperadorId.Value,usuario.IsAdmin),arquivos);
+            return Json(new {id,nome=alvo.Nome!.Trim()});
+        }
+        catch(ValidationException ex){return BadRequest(new {mensagem=ex.Message});}
+        catch(UnauthorizedAccessException){return Forbid();}
+        catch(Exception ex){logger.LogError(ex,"Falha ao cadastrar alvo independente");return StatusCode(500,new {mensagem="Não foi possível confirmar o cadastro. Pesquise o alvo antes de tentar novamente."});}
+    }
+    private string ChaveRascunho => string.IsNullOrWhiteSpace(usuario.Matricula)?usuario.UserName:usuario.Matricula;
+    private IActionResult? VerificarRascunho(int id)
+    {
+        if(!usuario.OperadorId.HasValue)return Forbid();
+        if(id<0)return BadRequest();
+        if(id==0)return null;
+        var p=service.Obter(id);
+        if(p==null)return NotFound();
+        if(!usuario.IsAdmin && p.CriadorOperadorID!=usuario.OperadorId)return Forbid();
+        if(p.Situacao!="Rascunho")return Conflict(new { mensagem="O planejamento já foi finalizado. A cópia de recuperação não foi aplicada." });
+        return null;
+    }
+    [HttpGet, Authorize(Roles="Admin,Operador")]
+    public IActionResult RecuperarRascunho(int id)
+    {
+        var erro=VerificarRascunho(id);if(erro!=null)return erro;
+        var r=rascunhos.Obter(ChaveRascunho,id);
+        return r==null?NoContent():Json(r);
+    }
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Roles="Admin,Operador")]
+    [RequestSizeLimit(105 * 1024 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit=105 * 1024 * 1024, ValueCountLimit=5000)]
+    public async Task<IActionResult> SalvarRascunhoAutomatico(int id)
+    {
+        var erro=VerificarRascunho(id);if(erro!=null)return erro;
+        var form=await Request.ReadFormAsync();
+        if(form.Files.Sum(f=>f.Length)>100L*1024*1024 || form.Files.Count>70)return BadRequest(new {mensagem="Os anexos ultrapassam o limite do rascunho."});
+        var campos=form.Where(p=>p.Key!="__RequestVerificationToken" && p.Key!="__rascunhoRevisao" && p.Key!="__rascunhoLocal")
+            .ToDictionary(p=>p.Key,p=>p.Value.Select(v=>v??"").ToArray());
+        if(campos.Sum(p=>p.Key.Length+p.Value.Sum(v=>v.Length))>1024*1024)return BadRequest();
+        if(id>0 && (!campos.TryGetValue("Versao",out var versao) || versao.FirstOrDefault()!=Convert.ToBase64String(service.Obter(id)!.Versao)))
+            return Conflict(new {mensagem="O planejamento foi alterado em outra sessão. Reabra a edição antes de continuar."});
+        var arquivos=new List<XArquivoRascunho>();
+        foreach(var file in form.Files.Where(f=>f.Length>0))
+        {
+            if(file.Length>50L*1024*1024)return BadRequest();
+            using var memoria=new MemoryStream();await file.CopyToAsync(memoria);
+            // Cópias privadas; nunca servidas como conteúdo executável nem publicadas em wwwroot.
+            arquivos.Add(new(file.Name,Path.GetFileName(file.FileName),file.ContentType,memoria.ToArray()));
+        }
+        try
+        {
+            var r=rascunhos.Salvar(ChaveRascunho,id,form["__rascunhoRevisao"],campos,arquivos);
+            return Json(new {r.Revisao,r.AtualizadoEm});
+        }
+        catch(InvalidOperationException ex){return Conflict(new {mensagem=ex.Message});}
+        catch(Exception ex){logger.LogError(ex,"Falha ao salvar cópia de recuperação {ID}",id);return StatusCode(500,new {mensagem="Não foi possível salvar o rascunho no servidor."});}
     }
     private IActionResult SemOperador()
     {

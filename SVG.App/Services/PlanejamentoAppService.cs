@@ -8,6 +8,7 @@ public class PlanejamentoAppService(IPlanejamentoService service) : IPlanejament
 {
     public Planejamento? Obter(int id)=>service.Obter(id);
     public Alvo? ObterAlvo(int id)=>service.ObterAlvo(id);
+    public int CadastrarAlvo(XAlvoEntrada alvo,XAutorPlanejamento autor,IReadOnlyList<XAnexoAlvoEntrada> arquivos)=>service.CadastrarAlvo(alvo,autor,arquivos);
     public AnexoAlvo? ObterFoto(int id)=>service.ObterFoto(id);
     public AnexoAlvo? ObterAnexoAlvo(int id) => service.ObterAnexoAlvo(id);
     public AnexoPlanejamento? ObterAnexo(int id)=>service.ObterAnexo(id);

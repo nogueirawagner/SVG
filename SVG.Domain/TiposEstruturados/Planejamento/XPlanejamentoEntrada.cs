@@ -82,7 +82,7 @@ public class XIntegranteEntrada
     [Range(1,int.MaxValue)] public int OperadorID { get; set; }
     public int? ViaturaID { get; set; }
     [StringLength(100)] public string? Entrada { get; set; }
-    [Required, StringLength(300)] public string Funcao { get; set; } = "";
+    [StringLength(300)] public string? Funcao { get; set; }
 }
 
 public record XAnexoAlvoEntrada(int IndiceAlvo, string NomeArquivo, byte[] Conteudo, bool FotoPrincipal = false);
@@ -90,4 +90,4 @@ public record XArquivoPlanejamentoEntrada(string NomeArquivo, byte[] Conteudo, X
 public record XAutorPlanejamento(int OperadorID, bool Administrador);
 public record XAlvoResumo(int ID, string Nome, string? Alcunha, string? CPF, int QuantidadePlanejamentos);
 public record XPlanejamentoResumo(int ID, string Titulo, DateTime? DataPrevista, string Situacao,
-    string Secao, string? Endereco, int QuantidadeAlvos, int CriadorOperadorID=0, string? Versao=null);
+    string Secao, string? Endereco, int QuantidadeAlvos, int CriadorOperadorID=0, string? Versao=null, string? CriadorNome=null);

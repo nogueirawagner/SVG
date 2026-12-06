@@ -62,8 +62,8 @@ public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos ar
 
     public IReadOnlyList<XPlanejamentoResumo> Listar(int? secaoId) => db.Planejamento.AsNoTracking()
         .Where(p=>!secaoId.HasValue || p.SecaoID==secaoId.Value).OrderByDescending(p=>p.ID).Take(100)
-        .Select(p=>new{p.ID,p.UnidadeApoio,p.DataPrevista,p.Situacao,Secao=p.Secao.Nome,p.Endereco,Quantidade=p.Alvos.Count,p.CriadorOperadorID,p.Versao})
-        .ToList().Select(p=>new XPlanejamentoResumo(p.ID,Planejamento.FormatarTitulo(p.DataPrevista,p.UnidadeApoio,p.Secao,p.ID),p.DataPrevista,p.Situacao,p.Secao,p.Endereco,p.Quantidade,p.CriadorOperadorID,Convert.ToBase64String(p.Versao))).ToList();
+        .Select(p=>new{p.ID,p.UnidadeApoio,p.DataPrevista,p.Situacao,Secao=p.Secao.Nome,p.Endereco,Quantidade=p.Alvos.Count,p.CriadorOperadorID,p.Versao,CriadorNome=db.Operador.Where(o=>o.ID==p.CriadorOperadorID).Select(o=>o.Nome).FirstOrDefault()})
+        .ToList().Select(p=>new XPlanejamentoResumo(p.ID,Planejamento.FormatarTitulo(p.DataPrevista,p.UnidadeApoio,p.Secao,p.ID),p.DataPrevista,p.Situacao,p.Secao,p.Endereco,p.Quantidade,p.CriadorOperadorID,Convert.ToBase64String(p.Versao),p.CriadorNome)).ToList();
 
     public void Excluir(int id,string versao,XAutorPlanejamento autor)
     {
@@ -90,6 +90,35 @@ public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos ar
         foreach(var caminho in caminhos)
             try { armazenamento.Excluir(caminho); }
             catch(Exception ex){System.Diagnostics.Trace.TraceError("Falha ao limpar anexo do planejamento excluído {0}: {1}. {2}",id,caminho,ex.Message);}
+    }
+
+    public int CadastrarAlvo(XAlvoEntrada entrada,XAutorPlanejamento autor,IReadOnlyList<XAnexoAlvoEntrada> arquivos)
+    {
+        using var transaction=db.Database.BeginTransaction(IsolationLevel.Serializable);
+        var gravados=new List<string>();
+        try
+        {
+            if(!db.Operador.Any(o=>o.ID==autor.OperadorID))throw new UnauthorizedAccessException();
+            var alvo=db.Alvo.SingleOrDefault(a=>a.CPF==entrada.CPF);
+            if(alvo==null){alvo=new Alvo {CPF=entrada.CPF,DataHoraCriacao=DateTime.Now};db.Alvo.Add(alvo);}
+            AtualizarCadastroAlvo(alvo,entrada);db.SaveChanges();
+            foreach(var a in arquivos)
+            {
+                if(a.FotoPrincipal)foreach(var anterior in db.AnexoAlvo.Where(f=>f.AlvoID==alvo.ID && f.FotoPrincipal))anterior.FotoPrincipal=false;
+                var mime=PlanejamentoService.TipoArquivo(a.Conteudo)!;
+                var caminho=armazenamento.Gravar("Alvo",alvo.ID,a.Conteudo,mime);gravados.Add(caminho);
+                var nome=Path.GetFileName(a.NomeArquivo);
+                alvo.Anexos.Add(new AnexoAlvo {NomeArquivo=nome[..Math.Min(255,nome.Length)],TipoMime=mime,Caminho=caminho,FotoPrincipal=a.FotoPrincipal,DataHoraCriacao=DateTime.Now});
+            }
+            db.SaveChanges();transaction.Commit();return alvo.ID;
+        }
+        catch
+        {
+            transaction.Rollback();
+            foreach(var caminho in gravados)
+                try{armazenamento.Excluir(caminho);}catch(Exception ex){System.Diagnostics.Trace.TraceError("Falha na limpeza de anexo {0}: {1}",caminho,ex.Message);}
+            throw;
+        }
     }
 
     public int Salvar(XPlanejamentoEntrada e, XAutorPlanejamento autor, IReadOnlyList<XAnexoAlvoEntrada> fotos, bool finalizar, IReadOnlyList<XArquivoPlanejamentoEntrada>? anexos=null)
@@ -170,17 +199,16 @@ public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos ar
                     alvo=db.Alvo.Find(entrada.AlvoID.Value) ?? throw new ValidationException("Alvo selecionado não encontrado.");
                 else
                 {
-                    if(entrada.CPF!=null && db.Alvo.Any(a=>a.CPF==entrada.CPF)) throw new ValidationException("CPF já cadastrado. Pesquise e vincule o alvo existente.");
-                    alvo=new Alvo{Nome=entrada.Nome!.Trim(),Alcunha=Limpar(entrada.Alcunha),CPF=entrada.CPF,RG=Limpar(entrada.RG),
-                        DataNascimento=entrada.DataNascimento,NomeMae=Limpar(entrada.NomeMae),NomePai=Limpar(entrada.NomePai),DataHoraCriacao=DateTime.Now};
-                    db.Alvo.Add(alvo);
+                    alvo=entrada.CPF==null?null!:db.Alvo.SingleOrDefault(a=>a.CPF==entrada.CPF)!;
+                    if(alvo==null){alvo=new Alvo {CPF=entrada.CPF,DataHoraCriacao=DateTime.Now};db.Alvo.Add(alvo);}
+                    AtualizarCadastroAlvo(alvo,entrada);
                     if(!string.IsNullOrWhiteSpace(entrada.Informacoes)) alvo.Informacoes.Add(new InformacaoAlvo{Texto=entrada.Informacoes.Trim(),Fonte=Limpar(entrada.Fonte),DataHoraCriacao=DateTime.Now});
                     db.SaveChanges();
                 }
                 foreach(var arquivo in fotos.Where(f=>f.IndiceAlvo==index))
                 {
-                    if(arquivo.FotoPrincipal && db.AnexoAlvo.Any(a=>a.AlvoID==alvo.ID && a.FotoPrincipal))
-                        throw new ValidationException("O alvo já possui foto principal.");
+                    if(arquivo.FotoPrincipal)
+                        foreach(var anterior in db.AnexoAlvo.Where(a=>a.AlvoID==alvo.ID && a.FotoPrincipal))anterior.FotoPrincipal=false;
                     var mime=PlanejamentoService.TipoArquivo(arquivo.Conteudo)!;
                     var nome=Path.GetFileName(arquivo.NomeArquivo);
                     alvo.Anexos.Add(new AnexoAlvo{NomeArquivo=nome[..Math.Min(255,nome.Length)],TipoMime=mime,
@@ -201,7 +229,7 @@ public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos ar
             foreach(var i in e.Integrantes)
             {
                 if(!db.Operador.Any(o=>o.ID==i.OperadorID) || i.ViaturaID.HasValue && !db.Viatura.Any(v=>v.ID==i.ViaturaID.Value)) throw new ValidationException("Operador ou viatura não encontrado.");
-                db.PlanejamentoIntegrante.Add(new PlanejamentoIntegrante{PlanejamentoID=p.ID,OperadorID=i.OperadorID,ViaturaID=i.ViaturaID,Funcao=i.Funcao.Trim(),Entrada=Limpar(i.Entrada)});
+                db.PlanejamentoIntegrante.Add(new PlanejamentoIntegrante{PlanejamentoID=p.ID,OperadorID=i.OperadorID,ViaturaID=i.ViaturaID,Funcao=i.Funcao?.Trim() ?? "",Entrada=Limpar(i.Entrada)});
             }
             var ordens=db.AnexoPlanejamento.Where(a=>a.PlanejamentoID==p.ID && a.Subgrupo.HasValue)
                 .GroupBy(a=>a.Subgrupo).Select(g=>new {Subgrupo=g.Key,Ordem=g.Max(a=>a.Ordem)})
@@ -218,6 +246,15 @@ public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos ar
         }
         catch(DbUpdateConcurrencyException) { transaction.Rollback(); LimparArquivos(); throw new ValidationException("Planejamento alterado por outra pessoa. Reabra antes de salvar."); }
         catch { transaction.Rollback(); LimparArquivos(); throw; }
+    }
+    private static void AtualizarCadastroAlvo(Alvo alvo,XAlvoEntrada entrada)
+    {
+        if(Limpar(entrada.Nome) is {} nome)alvo.Nome=nome;
+        if(Limpar(entrada.Alcunha) is {} alcunha)alvo.Alcunha=alcunha;
+        if(Limpar(entrada.RG) is {} rg)alvo.RG=rg;
+        if(Limpar(entrada.NomeMae) is {} mae)alvo.NomeMae=mae;
+        if(Limpar(entrada.NomePai) is {} pai)alvo.NomePai=pai;
+        if(entrada.DataNascimento.HasValue)alvo.DataNascimento=entrada.DataNascimento;
     }
     private static string? Limpar(string? s) => string.IsNullOrWhiteSpace(s)?null:s.Trim();
 }

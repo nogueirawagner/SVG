@@ -6,7 +6,7 @@
 <div class="row g-2">
 <div class="col-md-3"><label class="form-label w-100">Operador<select class="form-select" name="@(prefixo).OperadorID" data-campo="OperadorID" required><option value="">Selecione</option>@foreach(var o in (IEnumerable<SelectListItem>)ViewBag.Operadores){<option value="@o.Value" selected="@(o.Value==Model.OperadorID.ToString())">@o.Text</option>}</select></label></div>
 <div class="col-md-3"><label class="form-label w-100">Entrada<input class="form-control" name="@(prefixo).Entrada" value="@Model.Entrada" data-campo="Entrada" maxlength="100"/></label></div>
-<div class="col-md-3"><label class="form-label w-100">Função<select class="form-select" name="@(prefixo).Funcao" data-campo="Funcao" required>
+<div class="col-md-3"><label class="form-label w-100">Função<select class="form-select" name="@(prefixo).Funcao" data-campo="Funcao">
 <option value="">Selecione</option>
 @foreach(var funcao in funcoes){<option value="@funcao" selected="@(funcao==Model.Funcao)">@funcao</option>}
 @if(!string.IsNullOrWhiteSpace(Model.Funcao) && !funcoes.Contains(Model.Funcao)){<option value="@Model.Funcao" selected>@Model.Funcao (valor anterior)</option>}

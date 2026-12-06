@@ -50,7 +50,7 @@ public static class PlanejamentoWebChecks
         ((RepositoryProxy)(object)repo).Handler=(method,args)=>method switch {
             "Obter"=>(int)args![0]! == 1 ? plan : null,
             "ListarMapa"=>new List<XPlanejamentoMapa>{new(1,"Planejamento 16-11-26 P30 - SOE II - 1",2026,11,2,"SOE II","Endereço fictício",-15.78m,-47.93m)},
-            "Listar"=>new List<XPlanejamentoResumo>{new(1,plan.Titulo,plan.DataPrevista,plan.Situacao,"Seção de teste",plan.Endereco,1,7,Convert.ToBase64String(plan.Versao))},
+            "Listar"=>new List<XPlanejamentoResumo>{new(1,plan.Titulo,plan.DataPrevista,plan.Situacao,"Seção de teste",plan.Endereco,1,7,Convert.ToBase64String(plan.Versao),"Criador de teste")},
             "BuscarAlvos"=>new List<XAlvoResumo>{new(9,"Pessoa fictícia",null,null,1)},
             "ObterAlvo"=>new Alvo{ID=9,Nome="Pessoa fictícia",Planejamentos=new List<PlanejamentoAlvo>{new(){Planejamento=plan,PlanejamentoID=1}}},
             "ObterAnexo"=>new AnexoPlanejamento{ID=1,PlanejamentoID=1,NomeArquivo="video.mp4",TipoMime="video/mp4",Caminho="arquivo-de-teste"},
@@ -74,6 +74,8 @@ public static class PlanejamentoWebChecks
         var storage=DispatchProxy.Create<IArmazenamentoAnexos,RepositoryProxy>();
         ((RepositoryProxy)(object)storage).Handler=(method,args)=>method=="Abrir"?new MemoryStream(new byte[24]):null;
         builder.Services.AddSingleton(storage);
+        var pastaRascunhos=Path.Combine(Path.GetTempPath(),"svg-rascunhos-"+Guid.NewGuid().ToString("N"));
+        builder.Services.AddSingleton<IArmazenamentoRascunhoPlanejamento>(new SVG.Infra.Storage.ArmazenamentoRascunhoPlanejamentoLocal(pastaRascunhos));
         byte[]? pdfEmCache=null;
         string? secaoPdf=null, nomePdf=null;
         var pdfStorage=DispatchProxy.Create<IArmazenamentoPlanejamentoPdf,RepositoryProxy>();
@@ -179,6 +181,20 @@ public static class PlanejamentoWebChecks
                 "Os onze agrupamentos precisam da estrutura section/h2 usada pela sanfona, inclusive Endereço do Alvo.");
         var token=Regex.Match(html,"name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value;
         Check(token.Length>0,"Token ausente no formulário.");
+        var rascunhoForm=new Dictionary<string,string>{{"__RequestVerificationToken",WebUtility.HtmlDecode(token)},{"__rascunhoRevisao",""},{"__interface","{\"controles\":[],\"colecoes\":{}}"},{"Endereco","Texto incompleto"},{"Versao",""}};
+        Check((await client.PostAsync("/Planejamento/SalvarRascunhoAutomatico?id=0",new FormUrlEncodedContent(new Dictionary<string,string>()))).StatusCode==HttpStatusCode.BadRequest,"Rascunho aceito sem antiforgery.");
+        var automatico=await client.PostAsync("/Planejamento/SalvarRascunhoAutomatico?id=0",new FormUrlEncodedContent(rascunhoForm));
+        Check(automatico.StatusCode==HttpStatusCode.OK,"Formulário incompleto não foi preservado.");
+        var copia=await client.GetStringAsync("/Planejamento/RecuperarRascunho?id=0");
+        Check(copia.Contains("Texto incompleto"),"Cópia automática não recuperou os dados.");
+        rascunhoForm["Endereco"]="Outra aba";
+        Check((await client.PostAsync("/Planejamento/SalvarRascunhoAutomatico?id=0",new FormUrlEncodedContent(rascunhoForm))).StatusCode==HttpStatusCode.Conflict,"Outra aba sobrescreveu o rascunho.");
+        plan.Situacao="Finalizado";
+        Check((await client.PostAsync("/Planejamento/SalvarRascunhoAutomatico?id=1",new FormUrlEncodedContent(rascunhoForm))).StatusCode==HttpStatusCode.Conflict,"Finalizado recebeu rascunho.");
+        plan.Situacao="Rascunho";
+        var alvoForm=new Dictionary<string,string>{{"__RequestVerificationToken",WebUtility.HtmlDecode(token)},{"Nome","Pessoa sem CPF"}};
+        Check((await client.PostAsync("/Planejamento/CadastrarAlvo",new FormUrlEncodedContent(alvoForm))).StatusCode==HttpStatusCode.BadRequest,"Cadastro independente aceitou alvo sem CPF.");
+
         Check(html.Contains(">ABC1D23</option>") && html.Contains(">VTR de teste</option>"),"Viatura sem prefixo não exibiu a placa.");
         foreach(var campo in new[]{"Codigo","Fonte","Informacoes"})Check(!html.Contains($"data-campo=\"{campo}\""),"Campo removido ainda presente no cadastro de alvo.");
         Check(html.Contains("data-campo=\"Observacoes\""),"Observações foram removidas do cadastro de alvo.");
@@ -247,6 +263,7 @@ public static class PlanejamentoWebChecks
         }
         var lista=await client.GetStringAsync("/Planejamento");
         Check(lista.Contains("Ações") || WebUtility.HtmlDecode(lista).Contains("Ações"),"Coluna Ações ausente.");
+        Check(WebUtility.HtmlDecode(lista).Contains("Responsável pela criação") && lista.Contains("Criador de teste"),"Responsável pela criação ausente na listagem.");
         Check(lista.Contains("/Planejamento/Editar/1") && lista.Contains("data-excluir-planejamento"),"Rascunho sem ações de edição/exclusão.");
         plan.Situacao="Finalizado";
         var listaFinalizada=await client.GetStringAsync("/Planejamento");
