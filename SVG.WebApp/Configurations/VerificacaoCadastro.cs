@@ -82,7 +82,7 @@ public sealed class VerificacaoCadastro
             cache.Remove("cadastro:desafio:" + token);
             if (respostas == null || respostas.Length != 4 || respostas.Where((r, i) =>
                 r != (desafio.Respostas[i] ? "sim" : "nao")).Any()) return false;
-            cache.Set("cadastro:desafio:" + token, desafio with { Aprovado = true }, TimeSpan.FromMinutes(10));
+            cache.Set("cadastro:desafio:" + token, desafio with { Aprovado = true }, TimeSpan.FromMinutes(5));
             return true;
         }
     }

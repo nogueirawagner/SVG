@@ -202,7 +202,7 @@ namespace SVG.WebApp.Controllers
       login = Normalizar(login);
       if (!_verificacao.Responder(Token(alterarSenha), login, respostas, Finalidade(alterarSenha)))
       {
-        ModelState.AddModelError("", "Verificação não aprovada ou expirada. Aguarde 15 minutos para uma nova tentativa.");
+        ModelState.AddModelError("", "Verificação não aprovada ou expirada. Aguarde 5 minutos para uma nova tentativa.");
         return TelaVerificacao(alterarSenha);
       }
       return CadastroView(login, alterarSenha);
