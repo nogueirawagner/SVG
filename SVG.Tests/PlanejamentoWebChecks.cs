@@ -138,6 +138,11 @@ public static class PlanejamentoWebChecks
             Check(body.Contains("Planejamento") || body.Contains("planejamento"),"Conteúdo não renderizado.");
         }
         var mapaHtml=await client.GetStringAsync("/Planejamento/Mapa");
+        var latitudeAnterior=plan.Latitude;var longitudeAnterior=plan.Longitude;
+        plan.Latitude=-15.1923m;plan.Longitude=-48.1234567m;
+        var editarCoordenadas=await client.GetStringAsync("/Planejamento/Editar/1");
+        Check(Regex.IsMatch(editarCoordenadas,"id=\"Latitude\"[^>]*value=\"-15.1923\"") && Regex.IsMatch(editarCoordenadas,"id=\"Longitude\"[^>]*value=\"-48.1234567\""),"Coordenadas da edição devem usar ponto decimal.");
+        plan.Latitude=latitudeAnterior;plan.Longitude=longitudeAnterior;
         Check(mapaHtml.Contains("planejamento-mapa-dados") && mapaHtml.Contains("mapa-raio") && mapaHtml.Contains("P30 - SOE II"),"Mapa não renderizou filtros e dados iniciais.");
         Check(!mapaHtml.Contains("maps.googleapis.com/maps/api/js"),"A página deve carregar o SDK somente pelo componente configurável.");
         using(var requestPdf=new HttpRequestMessage(HttpMethod.Get,"/Planejamento/GerarPdf/1"))
@@ -162,7 +167,7 @@ public static class PlanejamentoWebChecks
         Check((await client.GetAsync("/Planejamento/GerarPdf/1")).StatusCode==HttpStatusCode.Redirect,"Rascunho recebeu PDF existente no cache.");
         var gallery=WebUtility.HtmlDecode(await client.GetStringAsync("/Planejamento/Detalhes/1"));
         int last=-1;
-        foreach(var id in new[]{11,12,20,30,40,5})
+        foreach(var id in new[]{40,11,12,20,30,5})
         {
             var position=gallery.IndexOf($"data-anexo=\"{id}\"",StringComparison.Ordinal);
             Check(position>last,"Ordem de subgrupos/imagens incorreta.");last=position;
@@ -236,6 +241,9 @@ public static class PlanejamentoWebChecks
         form["Latitude"]="91";
         var foraLimite=await client.PostAsync("/Planejamento/Salvar",new FormUrlEncodedContent(form));
         Check(foraLimite.StatusCode==HttpStatusCode.OK,"Latitude inválida foi aceita.");
+        var erroCoordenadas=await foraLimite.Content.ReadAsStringAsync();
+        var resumoErro=Regex.Match(erroCoordenadas,@"<div[^>]*validation-summary-errors[\s\S]*?</div>").Value;
+        Check(Regex.Matches(resumoErro,"Informe a latitude entre -90 e 90").Count==1 && !resumoErro.Contains("must be between"),"Resumo duplicou a validação da latitude ou mostrou mensagem em inglês.");
         form["Latitude"]="-10";
         form["ID"]="1";form["Versao"]=Convert.ToBase64String(plan.Versao);form["Link_Endereco_Alvo"]="";
         plan.Latitude=-10;plan.Longitude=-20;
@@ -263,7 +271,7 @@ public static class PlanejamentoWebChecks
         }
         var lista=await client.GetStringAsync("/Planejamento");
         Check(lista.Contains("Ações") || WebUtility.HtmlDecode(lista).Contains("Ações"),"Coluna Ações ausente.");
-        Check(WebUtility.HtmlDecode(lista).Contains("Responsável pela criação") && lista.Contains("Criador de teste"),"Responsável pela criação ausente na listagem.");
+        Check(WebUtility.HtmlDecode(lista).Contains("Responsável pela criação") && lista.Contains("Criador teste"),"Responsável pela criação ausente na listagem.");
         Check(lista.Contains("/Planejamento/Editar/1") && lista.Contains("data-excluir-planejamento"),"Rascunho sem ações de edição/exclusão.");
         plan.Situacao="Finalizado";
         var listaFinalizada=await client.GetStringAsync("/Planejamento");

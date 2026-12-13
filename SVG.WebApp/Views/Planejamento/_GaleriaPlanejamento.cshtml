@@ -1,7 +1,7 @@
 ﻿@model IEnumerable<SVG.Domain.Entities.AnexoPlanejamento>
 @using SVG.Domain.TiposEstruturados.Enums
 @using SVG.Utilities.ExtensionsMethods
-@{ var grupos=Enum.GetValues<XSubgrupoImagemPlanejamento>(); }
+@{ var grupos=XOrdemImagensPlanejamento.Exibicao; }
 <section class="card card-body mb-3">
     <h2 class="h4">Imagens do planejamento</h2>
     @foreach(var grupo in grupos)

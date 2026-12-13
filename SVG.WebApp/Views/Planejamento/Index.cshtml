@@ -1,4 +1,4 @@
-﻿@inject SVG.WebApp.Configurations.IUserContext Usuario
+@inject SVG.WebApp.Configurations.IUserContext Usuario
 @model IReadOnlyList<SVG.Domain.TiposEstruturados.Planejamento.XPlanejamentoResumo>
 @{ ViewData["Title"]="Planejamento operacional"; var resultados=(IReadOnlyList<SVG.Domain.TiposEstruturados.Planejamento.XAlvoResumo>)ViewBag.Resultados; }
 <div class="container py-4">
@@ -13,17 +13,21 @@
     <div class="accordion mb-4" id="planejamento-filtros">
         <div class="accordion-item">
             <h2 class="accordion-header" id="planejamento-filtros-titulo">
-                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#planejamento-filtros-conteudo" aria-expanded="false" aria-controls="planejamento-filtros-conteudo">Filtros e pesquisa</button>
+                <button class="accordion-button @(ViewData.ModelState.IsValid ? "collapsed" : "")" type="button" data-bs-toggle="collapse" data-bs-target="#planejamento-filtros-conteudo" aria-expanded="@(ViewData.ModelState.IsValid ? "false" : "true")" aria-controls="planejamento-filtros-conteudo">Filtros e pesquisa</button>
             </h2>
-            <div id="planejamento-filtros-conteudo" class="accordion-collapse collapse" aria-labelledby="planejamento-filtros-titulo">
+            <div id="planejamento-filtros-conteudo" class="accordion-collapse collapse @(ViewData.ModelState.IsValid ? "" : "show")" aria-labelledby="planejamento-filtros-titulo">
                 <div class="accordion-body">
                     <form method="get">
+                        <div asp-validation-summary="All" class="text-danger"></div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-12 col-md-6 col-lg-2"><label for="secaoId" class="form-label">Seção</label><select id="secaoId" name="secaoId" class="form-select form-select-sm" asp-items="ViewBag.Sessoes"><option value="">Todas as seções</option></select></div>
+                            <div class="col-12 col-md-6 col-lg-3"><label for="responsavel" class="form-label">Responsável</label><input id="responsavel" name="responsavel" value="@ViewBag.Responsavel" maxlength="200" class="form-control form-control-sm" placeholder="Nome ou alcunha"/></div>
+                            <div class="col-12 col-md-6 col-lg-3"><label for="situacao" class="form-label">Tipo de planejamento</label><select id="situacao" name="situacao" class="form-select form-select-sm"><option value="">Todos</option><option value="Rascunho" selected="@(ViewBag.Situacao == "Rascunho")">Rascunho</option><option value="Finalizado" selected="@(ViewBag.Situacao == "Finalizado")">Definitivo</option></select></div>
+                            <div class="col-12 col-md-6 col-lg-2"><label for="dataInicial" class="form-label">Data inicial do apoio</label><input id="dataInicial" name="dataInicial" type="date" value="@ViewBag.DataInicial" class="form-control form-control-sm"/></div>
+                            <div class="col-12 col-md-6 col-lg-2"><label for="dataFinal" class="form-label">Data final do apoio</label><input id="dataFinal" name="dataFinal" type="date" value="@ViewBag.DataFinal" class="form-control form-control-sm"/></div>
+                        </div>
                         <label for="termo" class="form-label">Consultar alvo por nome, alcunha ou CPF</label>
                         <input id="termo" name="termo" value="@ViewBag.Termo" maxlength="200" minlength="2" class="form-control mb-3" placeholder="Digite pelo menos 2 caracteres"/>
-                        <div class="form-check mb-3">
-                            <input id="minhaSecao" name="minhaSecao" value="true" type="checkbox" class="form-check-input" checked="@((bool)ViewBag.MinhaSecao)"/>
-                            <label for="minhaSecao" class="form-check-label">Exibir somente planejamentos recentes da minha seção</label>
-                        </div>
                         <button type="submit" class="btn btn-primary">Consultar</button>
                         <a asp-action="Index" class="btn btn-outline-secondary">Limpar filtros</a>
                     </form>
@@ -38,9 +42,9 @@
         <div class="list-group mb-4">@foreach(var alvo in resultados){<a class="list-group-item list-group-item-action" asp-action="Alvo" asp-route-id="@alvo.ID"><strong>@alvo.Nome</strong> — @alvo.Alcunha <span class="ms-2">CPF: @(alvo.CPF??"Não informado")</span><span class="badge bg-secondary float-end">@alvo.QuantidadePlanejamentos planejamento(s)</span></a>}</div>
     }
     <h2 class="h4">Planejamentos recentes</h2>
-    <p class="text-muted">Últimos 100 registros. A seção não restringe a consulta.</p>
-    <div class="table-responsive"><table class="table table-striped"><thead><tr><th>Planejamento</th><th>Data</th><th>Seção</th><th>Responsável pela criação</th><th>Situação</th><th>Alvos</th><th class="text-center">PDF</th><th class="text-center">Ações</th></tr></thead><tbody>
-    @foreach(var p in Model){var podeAlterar=Usuario.OperadorId.HasValue && (User.IsInRole("Admin") || User.IsInRole("Operador")) && (Usuario.IsAdmin || p.CriadorOperadorID==Usuario.OperadorId);<tr><td><a asp-action="Detalhes" asp-route-id="@p.ID">@p.Titulo</a></td><td>@p.DataPrevista?.ToString("dd/MM/yyyy HH:mm")</td><td>@p.Secao</td><td>@(p.CriadorNome ?? "Não informado")</td><td>@p.Situacao</td><td>@p.QuantidadeAlvos</td><td class="text-center">@if(p.Situacao=="Finalizado"){<a class="btn btn-outline-danger btn-sm" asp-action="GerarPdf" asp-route-id="@p.ID" title="Baixar PDF" aria-label="Baixar PDF de @p.Titulo"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></a>}else{<button type="button" class="btn btn-outline-danger btn-sm" disabled title="PDF disponível após finalizar o planejamento" aria-label="PDF indisponível em rascunho"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></button>}</td><td class="text-center text-nowrap">
+    <p class="text-muted">Até 100 registros que atendem aos filtros. O período considera a data do apoio e inclui o dia final completo.</p>
+    <div class="table-responsive"><table class="table table-striped"><thead><tr><th>Planejamento</th><th>Data</th><th>Seção</th><th>Responsável</th><th>Situação</th><th>Alvos</th><th class="text-center">PDF</th><th class="text-center">Ações</th></tr></thead><tbody>
+    @foreach(var p in Model){var podeAlterar=Usuario.OperadorId.HasValue && (User.IsInRole("Admin") || User.IsInRole("Operador")) && (Usuario.IsAdmin || p.CriadorOperadorID==Usuario.OperadorId);<tr><td><a asp-action="Detalhes" asp-route-id="@p.ID">@p.Titulo</a></td><td>@p.DataPrevista?.ToString("dd/MM/yyyy HH:mm")</td><td>@p.Secao</td><td>@p.CriadorNomeExibicao</td><td>@p.Situacao</td><td>@p.QuantidadeAlvos</td><td class="text-center">@if(p.Situacao=="Finalizado"){<a class="btn btn-outline-danger btn-sm" asp-action="GerarPdf" asp-route-id="@p.ID" title="Baixar PDF" aria-label="Baixar PDF de @p.Titulo"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></a>}else{<button type="button" class="btn btn-outline-danger btn-sm" disabled title="PDF disponível após finalizar o planejamento" aria-label="PDF indisponível em rascunho"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></button>}</td><td class="text-center text-nowrap">
     @if(podeAlterar && p.Situacao=="Rascunho"){
         <a class="btn btn-outline-primary btn-sm" asp-action="Editar" asp-route-id="@p.ID" title="Editar" aria-label="Editar @p.Titulo"><i class="bi bi-pencil" aria-hidden="true"></i></a>
     }else{

@@ -39,8 +39,8 @@ public class XPlanejamentoEntrada
     [StringLength(1000)] public string? Endereco { get; set; }
     [StringLength(1000)] public string? Referencia { get; set; }
     [StringLength(2048)] public string? Link_Endereco_Alvo { get; set; }
-    [Required(ErrorMessage="Informe a latitude."), Range(-90,90)] public decimal? Latitude { get; set; }
-    [Required(ErrorMessage="Informe a longitude."), Range(-180,180)] public decimal? Longitude { get; set; }
+    [Required(ErrorMessage="Informe a latitude."), Range(-90,90, ErrorMessage="Informe a latitude entre -90 e 90.")] public decimal? Latitude { get; set; }
+    [Required(ErrorMessage="Informe a longitude."), Range(-180,180, ErrorMessage="Informe a longitude entre -180 e 180.")] public decimal? Longitude { get; set; }
     [StringLength(200)] public string? CanalViaturas { get; set; }
     [StringLength(200)] public string? CanalOperadores { get; set; }
     [StringLength(8000)] public string? ApoioMedico { get; set; }
@@ -90,4 +90,20 @@ public record XArquivoPlanejamentoEntrada(string NomeArquivo, byte[] Conteudo, X
 public record XAutorPlanejamento(int OperadorID, bool Administrador);
 public record XAlvoResumo(int ID, string Nome, string? Alcunha, string? CPF, int QuantidadePlanejamentos);
 public record XPlanejamentoResumo(int ID, string Titulo, DateTime? DataPrevista, string Situacao,
-    string Secao, string? Endereco, int QuantidadeAlvos, int CriadorOperadorID=0, string? Versao=null, string? CriadorNome=null);
+    string Secao, string? Endereco, int QuantidadeAlvos, int CriadorOperadorID=0, string? Versao=null, string? CriadorNome=null, string? CriadorAlcunha=null)
+{
+    public string CriadorNomeExibicao
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(CriadorAlcunha)) return CriadorAlcunha.Trim();
+            var partes = (CriadorNome ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            return partes.Length switch
+            {
+                0 => "Não informado",
+                1 => partes[0],
+                _ => $"{partes[0]} {partes[^1]}"
+            };
+        }
+    }
+}

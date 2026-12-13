@@ -19,18 +19,27 @@ public class PlanejamentoController(IPlanejamentoAppService service, IOperadorAp
     SVG.Domain.Interfaces.Services.IArmazenamentoRascunhoPlanejamento rascunhos) : Controller
 {
     [HttpGet]
-    public IActionResult Index(string? termo, bool minhaSecao=false)
+    public IActionResult Index(string? termo, bool minhaSecao=false, int? secaoId=null,
+        string? responsavel=null, string? situacao=null, DateTime? dataInicial=null, DateTime? dataFinal=null)
     {
         ViewBag.RascunhoNovo=usuario.OperadorId.HasValue && rascunhos.Existe(ChaveRascunho,0);
         ViewBag.Termo=termo; ViewBag.MinhaSecao=minhaSecao;
+        ViewBag.Sessoes=sessoes.GetAll().OrderBy(s=>s.Nome).Select(s=>new SelectListItem(s.Nome,s.ID.ToString(),s.ID==secaoId)).ToList();
+        ViewBag.Responsavel=responsavel; ViewBag.Situacao=situacao;
+        ViewBag.DataInicial=dataInicial?.ToString("yyyy-MM-dd"); ViewBag.DataFinal=dataFinal?.ToString("yyyy-MM-dd");
+        if (dataInicial.HasValue && dataFinal.HasValue && dataInicial.Value.Date>dataFinal.Value.Date)
+            ModelState.AddModelError("dataFinal","A data final deve ser igual ou posterior à data inicial.");
+        if (!string.IsNullOrEmpty(situacao) && situacao!="Rascunho" && situacao!="Finalizado")
+            ModelState.AddModelError("situacao","Selecione uma situação válida.");
         ViewBag.Resultados=service.BuscarAlvos(termo??"");
         var secao=usuario.OperadorId.HasValue?operadores.GetById(usuario.OperadorId.Value)?.SessaoID:null;
-        if(minhaSecao && secao==null)
+        if(minhaSecao && !secaoId.HasValue && secao==null)
         {
             ViewBag.Aviso="Seu usuário não possui operador/seção associado.";
             return View(Array.Empty<XPlanejamentoResumo>());
         }
-        return View(service.Listar(minhaSecao?secao:null));
+        if (!ModelState.IsValid) return View(Array.Empty<XPlanejamentoResumo>());
+        return View(service.Listar(secaoId ?? (minhaSecao?secao:null),new XPlanejamentoFiltro(responsavel,situacao,dataInicial,dataFinal)));
     }
     [HttpGet]
     public IActionResult Mapa() => View(service.ListarMapa());
@@ -72,6 +81,12 @@ public class PlanejamentoController(IPlanejamentoAppService service, IOperadorAp
         try
         {
             service.Excluir(id,versao,new XAutorPlanejamento(usuario.OperadorId.Value,usuario.IsAdmin));
+            try { rascunhos.ExcluirPlanejamento(id); }
+            catch(Exception ex)
+            {
+                logger.LogError(ex,"Planejamento excluído, mas houve falha ao limpar cópias de recuperação {ID}",id);
+                TempData["Erro"]="O planejamento foi excluído, mas não foi possível limpar todas as cópias de recuperação.";
+            }
             TempData["Sucesso"]="Planejamento excluído. Os cadastros dos alvos foram preservados.";
         }
         catch(KeyNotFoundException){return NotFound();}
@@ -198,6 +213,9 @@ public class PlanejamentoController(IPlanejamentoAppService service, IOperadorAp
                     // Quando o Maps não resolve, valida os valores manuais enviados.
                 }
             }
+            // Uma única mensagem por coordenada, inclusive quando a conversão do formulário falha.
+            ModelState.Remove(nameof(model.Latitude));
+            ModelState.Remove(nameof(model.Longitude));
             if(!model.Latitude.HasValue || model.Latitude < -90 || model.Latitude > 90)
                 ModelState.AddModelError(nameof(model.Latitude), "Informe a latitude entre -90 e 90.");
             if(!model.Longitude.HasValue || model.Longitude < -180 || model.Longitude > 180)

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Data.SqlClient;
 using System.Data.Entity;
@@ -60,10 +60,25 @@ public class PlanejamentoRepository(SQLServerContext db, IArmazenamentoAnexos ar
         .ToList().Select(p=>new XPlanejamentoMapa(p.ID,Planejamento.FormatarTitulo(p.DataPrevista,p.UnidadeApoio,p.Secao,p.ID),
             p.DataPrevista?.Year,p.DataPrevista?.Month,p.SecaoID,p.Secao,p.Endereco,p.Latitude!.Value,p.Longitude!.Value)).ToList();
 
-    public IReadOnlyList<XPlanejamentoResumo> Listar(int? secaoId) => db.Planejamento.AsNoTracking()
-        .Where(p=>!secaoId.HasValue || p.SecaoID==secaoId.Value).OrderByDescending(p=>p.ID).Take(100)
-        .Select(p=>new{p.ID,p.UnidadeApoio,p.DataPrevista,p.Situacao,Secao=p.Secao.Nome,p.Endereco,Quantidade=p.Alvos.Count,p.CriadorOperadorID,p.Versao,CriadorNome=db.Operador.Where(o=>o.ID==p.CriadorOperadorID).Select(o=>o.Nome).FirstOrDefault()})
-        .ToList().Select(p=>new XPlanejamentoResumo(p.ID,Planejamento.FormatarTitulo(p.DataPrevista,p.UnidadeApoio,p.Secao,p.ID),p.DataPrevista,p.Situacao,p.Secao,p.Endereco,p.Quantidade,p.CriadorOperadorID,Convert.ToBase64String(p.Versao),p.CriadorNome)).ToList();
+    public IReadOnlyList<XPlanejamentoResumo> Listar(int? secaoId, XPlanejamentoFiltro? filtro = null)
+    {
+        var consulta=db.Planejamento.AsNoTracking().Where(p=>!secaoId.HasValue || p.SecaoID==secaoId.Value);
+        if (!string.IsNullOrWhiteSpace(filtro?.Responsavel))
+        {
+            var termo=filtro.Responsavel.Trim();
+            var ids=db.Database.SqlQuery<int>(@"SELECT ID FROM dbo.Operador
+                WHERE CHARINDEX(@termo, Nome COLLATE Latin1_General_100_CI_AI)>0
+                   OR CHARINDEX(@termo, Alcunha COLLATE Latin1_General_100_CI_AI)>0",
+                new SqlParameter("@termo",SqlDbType.NVarChar,200){Value=termo[..Math.Min(200,termo.Length)]}).ToList();
+            consulta=consulta.Where(p=>ids.Contains(p.CriadorOperadorID));
+        }
+        if (!string.IsNullOrEmpty(filtro?.Situacao)) consulta=consulta.Where(p=>p.Situacao==filtro.Situacao);
+        if (filtro?.DataInicial is DateTime inicio) { var dia=inicio.Date; consulta=consulta.Where(p=>p.DataPrevista>=dia); }
+        if (filtro?.DataFinal is DateTime fim) { var dia=fim.Date; consulta=consulta.Where(p=>DbFunctions.TruncateTime(p.DataPrevista)<=dia); }
+        return consulta.OrderByDescending(p=>p.ID).Take(100)
+        .Select(p=>new{p.ID,p.UnidadeApoio,p.DataPrevista,p.Situacao,Secao=p.Secao.Nome,p.Endereco,Quantidade=p.Alvos.Count,p.CriadorOperadorID,p.Versao,CriadorNome=db.Operador.Where(o=>o.ID==p.CriadorOperadorID).Select(o=>o.Nome).FirstOrDefault(),CriadorAlcunha=db.Operador.Where(o=>o.ID==p.CriadorOperadorID).Select(o=>o.Alcunha).FirstOrDefault()})
+        .ToList().Select(p=>new XPlanejamentoResumo(p.ID,Planejamento.FormatarTitulo(p.DataPrevista,p.UnidadeApoio,p.Secao,p.ID),p.DataPrevista,p.Situacao,p.Secao,p.Endereco,p.Quantidade,p.CriadorOperadorID,Convert.ToBase64String(p.Versao),p.CriadorNome,p.CriadorAlcunha)).ToList();
+    }
 
     public void Excluir(int id,string versao,XAutorPlanejamento autor)
     {

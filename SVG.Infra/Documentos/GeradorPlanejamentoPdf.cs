@@ -91,7 +91,7 @@ public sealed class GeradorPlanejamentoPdf(IArmazenamentoAnexos armazenamento) :
             Campo("Observações neste planejamento",v.Observacoes);
         }
         Grupo("Imagens do planejamento");
-        var subgrupos=Enum.GetValues<XSubgrupoImagemPlanejamento>();
+        var subgrupos=XOrdemImagensPlanejamento.Exibicao;
         void Anexos(IEnumerable<AnexoPlanejamento> anexos)
         {
             var lista=anexos.OrderBy(a=>a.Ordem).ThenBy(a=>a.ID).ToList();

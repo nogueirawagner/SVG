@@ -123,6 +123,8 @@
     if (coordenadas) {
         const latitude = document.getElementById('Latitude');
         const longitude = document.getElementById('Longitude');
+        latitude.value = latitude.value.replace(',', '.');
+        longitude.value = longitude.value.replace(',', '.');
         coordenadas.value = latitude.value && longitude.value ? `${latitude.value}, ${longitude.value}` : '';
         coordenadas.addEventListener('input', () => {
             const ponto = separarCoordenadas(coordenadas.value);

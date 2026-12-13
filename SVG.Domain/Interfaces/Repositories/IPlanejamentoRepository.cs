@@ -1,4 +1,4 @@
-﻿using SVG.Domain.Entities;
+using SVG.Domain.Entities;
 using SVG.Domain.TiposEstruturados.Planejamento;
 
 namespace SVG.Domain.Interfaces.Repositories;
@@ -13,7 +13,7 @@ public interface IPlanejamentoRepository
     AnexoAlvo? ObterAnexoAlvo(int id);
     IReadOnlyList<XAlvoResumo> BuscarAlvos(string termo);
     IReadOnlyList<XPlanejamentoMapa> ListarMapa();
-    IReadOnlyList<XPlanejamentoResumo> Listar(int? secaoId);
+    IReadOnlyList<XPlanejamentoResumo> Listar(int? secaoId, XPlanejamentoFiltro? filtro = null);
     void Excluir(int id, string versao, XAutorPlanejamento autor);
     int Salvar(XPlanejamentoEntrada entrada, XAutorPlanejamento autor, IReadOnlyList<XAnexoAlvoEntrada> fotos, bool finalizar, IReadOnlyList<XArquivoPlanejamentoEntrada>? anexos=null);
 }

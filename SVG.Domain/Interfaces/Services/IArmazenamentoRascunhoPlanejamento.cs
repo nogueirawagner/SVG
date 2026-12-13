@@ -9,4 +9,5 @@ public interface IArmazenamentoRascunhoPlanejamento
     XRascunhoPlanejamento Salvar(string usuario, int planejamentoId, string? revisao,
         Dictionary<string, string[]> campos, List<XArquivoRascunho> arquivos);
     void Excluir(string usuario, int planejamentoId, string revisao);
+    void ExcluirPlanejamento(int planejamentoId);
 }

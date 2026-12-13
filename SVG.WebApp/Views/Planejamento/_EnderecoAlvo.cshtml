@@ -8,9 +8,9 @@
 
 <input asp-for="GoogleMapsPlaceIdConfirmado" type="hidden"/>
 <button type="button" id="maps-confirmar" class="btn btn-outline-primary mt-2" hidden>Confirmar este local</button>
-<p id="maps-status" class="form-text" role="status" aria-live="polite">@(Model.Latitude.HasValue && Model.Longitude.HasValue?$"Latitude: {Model.Latitude} · Longitude: {Model.Longitude}":"Selecione o ponto no Google Maps e cole o link de compartilhar. As coordenadas serão preenchidas automaticamente.")</p>
+<p id="maps-status" class="form-text" role="status" aria-live="polite">@(Model.Latitude.HasValue && Model.Longitude.HasValue?$"Latitude: {Model.Latitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)} · Longitude: {Model.Longitude.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}":"Selecione o ponto no Google Maps e cole o link de compartilhar. As coordenadas serão preenchidas automaticamente.")</p>
 </div>
-<input asp-for="Latitude" type="hidden"/><input asp-for="Longitude" type="hidden"/>
+<input id="Latitude" name="Latitude" type="hidden" value="@Model.Latitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)"/><input id="Longitude" name="Longitude" type="hidden" value="@Model.Longitude?.ToString(System.Globalization.CultureInfo.InvariantCulture)"/>
 <div class="col-12"><label for="Coordenadas" class="form-label">Latitude e longitude</label>
 <input id="Coordenadas" type="text" class="form-control" required placeholder="Ex: -15.82822, -47.97131" aria-describedby="coordenadas-ajuda"/>
 <div id="coordenadas-ajuda" class="form-text">Cole as coordenadas do Google Maps: latitude, longitude (decimais com ponto).</div>

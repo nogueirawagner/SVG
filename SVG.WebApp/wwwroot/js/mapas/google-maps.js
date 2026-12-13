@@ -28,10 +28,17 @@
         const { Map, Circle, InfoWindow } = await google.maps.importLibrary('maps');
         const { AdvancedMarkerElement, PinElement } = await google.maps.importLibrary('marker');
         const mapa = new Map(elemento, { center: { lat: -15.78, lng: -47.93 }, zoom: 5, mapId: mapId || 'DEMO_MAP_ID', streetViewControl: false, mapTypeControl: false });
-        const janela = new InfoWindow();
+        const janela = new InfoWindow({ disableAutoPan: true });
         const circulo = new Circle({ strokeColor: '#1565c0', strokeWeight: 2, fillColor: '#1565c0', fillOpacity: 0.12, clickable: false });
         let marcadores = [], pontosAtuais = [], calorAtivo = false;
-        const camadaCalor = root.SvgMapaCalor?.criar(google, mapa, aoAtualizarCalor);
+        const camadaCalor = root.SvgMapaCalor?.criar(google, mapa, aoAtualizarCalor, (pontos, posicao) => {
+            const conteudo = document.createElement('div');
+            conteudo.style.cssText = 'max-height:300px;overflow-y:auto;max-width:340px';
+            pontos.forEach(ponto => conteudo.append(ponto.conteudo()));
+            janela.setContent(conteudo);
+            janela.setPosition(posicao);
+            janela.open({ map: mapa, shouldFocus: false });
+        });
         const clique = mapa.addListener('click', e => { if (e.latLng) aoClicar?.(e.latLng.toJSON()); });
         return {
             definirPontos(pontos, ajustar = false) {
@@ -42,7 +49,10 @@
                 marcadores = pontos.map(ponto => {
                     const pin = new PinElement({ background: '#d32f2f', borderColor: '#8e0000', glyphColor: '#ffffff' });
                     const marker = new AdvancedMarkerElement({ map: calorAtivo ? null : mapa, position: ponto.posicao, title: ponto.titulo, content: pin.element });
-                    marker.addListener('click', () => { janela.setContent(ponto.conteudo()); janela.open({ map: mapa, anchor: marker }); });
+                    const mostrar = () => { janela.setContent(ponto.conteudo()); janela.open({ map: mapa, anchor: marker, shouldFocus: false }); };
+                    marker.addListener('click', mostrar);
+                    pin.element.addEventListener('mouseenter', mostrar);
+                    pin.element.addEventListener('focusin', mostrar);
                     return marker;
                 });
                 if (ajustar && pontos.length) {

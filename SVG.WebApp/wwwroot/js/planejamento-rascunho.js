@@ -1,6 +1,12 @@
 (() => {
     'use strict';
     const prefixo = 'svg-planejamento-recuperacao:';
+    const temConteudo = captura => Boolean(captura.arquivos?.length || captura.estado?.controles?.some(c => {
+        const nome = c.nome || c.id || '';
+        if (nome.startsWith('__') || ['ID','Versao','ExibirPlanejamentoCompleto','Situacao'].includes(nome)) return false;
+        if (['checkbox','radio'].includes(c.tipo)) return c.marcado;
+        return Boolean(c.valor?.trim() && !['false','False'].includes(c.valor));
+    }) || JSON.parse(captura.assinatura || '[]')?.[1]?.length);
     const abrirBanco = () => new Promise((resolve, reject) => {
         const pedido = indexedDB.open('svg-planejamento-recuperacao', 1);
         pedido.onupgradeneeded = () => pedido.result.createObjectStore('arquivos');
@@ -37,7 +43,11 @@
             const confirmado = localStorage.getItem(escopoIndex + 'concluido') || '';
             recuperacaoIndex.hidden = !Object.keys(localStorage).some(k => {
                 if (!k.startsWith(escopoIndex) || k.endsWith(':concluido')) return false;
-                try { return Date.parse(JSON.parse(localStorage.getItem(k)).atualizadoEm) > Date.parse(confirmado || '1970-01-01'); } catch { return false; }
+                try {
+                    const c = JSON.parse(localStorage.getItem(k));
+                    const data = Date.parse(c.atualizadoEm);
+                    return temConteudo(c) && data > Date.parse(confirmado || '1970-01-01') && Date.now() - data < 7 * 86400000;
+                } catch { return false; }
             });
         }
         catch { /* O navegador pode bloquear armazenamento local. */ }
@@ -66,6 +76,11 @@
     };
     const copiarLocal = captura => {
         try {
+            if (!temConteudo(captura)) {
+                localStorage.removeItem(chave);
+                fila = fila.catch(() => {}).then(() => arquivosLocais(chave, undefined, true));
+                return true;
+            }
             localStorage.setItem(chave, JSON.stringify({ ...captura, arquivos: undefined, revisao: revisao.value }));
             // File/Blob permanece no IndexedDB, sem converter imagens/vídeos em texto.
             fila = fila.catch(() => {}).then(() => arquivosLocais(chave, captura.arquivos));
@@ -140,7 +155,7 @@
             if (new Blob([texto.toString()]).size < 60000) navigator.sendBeacon(form.dataset.rascunhoSalvar, texto);
         }
     };
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { if (pronto) copiarLocal(capturar()); salvar(); } });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pronto && !encerrando && capturar().assinatura !== salvo) { copiarLocal(capturar()); salvar(); } });
     window.addEventListener('pagehide', aoOcultar);
     window.addEventListener('beforeunload', e => {
         if (pronto && !encerrando && capturar().assinatura !== salvo) { e.preventDefault(); e.returnValue = ''; }
@@ -193,7 +208,7 @@
             if (resposta.status !== 204) servidor = await resposta.json();
             revisao.value = servidor?.revisao || '';
             const candidatos = Object.keys(localStorage).filter(k => k.startsWith(escopo)).flatMap(k => { try { return [{ chave: k, ...JSON.parse(localStorage.getItem(k)) }]; } catch { return []; } })
-                .filter(c => c.atualizadoEm && Date.parse(c.atualizadoEm) > Date.parse(localStorage.getItem(escopo + 'concluido') || '1970-01-01') && Date.now() - new Date(c.atualizadoEm).getTime() < 7 * 86400000).sort((a,b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
+                .filter(c => temConteudo(c) && c.atualizadoEm && Date.parse(c.atualizadoEm) > Date.parse(localStorage.getItem(escopo + 'concluido') || '1970-01-01') && Date.now() - new Date(c.atualizadoEm).getTime() < 7 * 86400000).sort((a,b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
             const local = candidatos[0];
             const usarLocal = local && (!servidor || Date.parse(local.atualizadoEm) > Date.parse(servidor.atualizadoEm));
             const estado = usarLocal ? local.estado : servidor?.campos?.__interface?.[0] ? JSON.parse(servidor.campos.__interface[0]) : null;
