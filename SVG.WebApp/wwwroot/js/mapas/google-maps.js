@@ -68,6 +68,10 @@
                 marcadores.forEach(m => m.map = calorAtivo ? null : mapa);
                 camadaCalor?.atualizar(pontosAtuais, calorAtivo);
             },
+            focar(ponto, metros) {
+                if (metros && circulo.getBounds()) mapa.fitBounds(circulo.getBounds(), 32);
+                else { mapa.setCenter(ponto); mapa.setZoom(16); }
+            },
             definirRaio(centro, metros) {
                 if (!centro || !metros) { circulo.setMap(null); return; }
                 circulo.setOptions({ map: mapa, center: centro, radius: metros });

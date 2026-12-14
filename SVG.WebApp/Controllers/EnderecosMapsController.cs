@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using SVG.Domain.Interfaces.Services;
 
 namespace SVG.WebApp.Controllers;
-/*
+
 [Authorize]
 [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
 public class EnderecosMapsController(IGoogleEnderecosService service,ILogger<EnderecosMapsController> logger) : Controller
@@ -23,4 +23,3 @@ public class EnderecosMapsController(IGoogleEnderecosService service,ILogger<End
         catch(Exception ex){logger.LogWarning(ex,"Falha na pesquisa de endereço Google Maps");return StatusCode(503,new {mensagem="A pesquisa de endereços está indisponível. Tente novamente."});}
     }
 }
-*/

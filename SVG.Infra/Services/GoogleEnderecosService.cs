@@ -4,6 +4,8 @@ using System.Text.Json;
 using SVG.Domain.Interfaces.Services;
 using SVG.Domain.TiposEstruturados.Planejamento;
 
+namespace SVG.Infra.Services;
+
 // Autocomplete e Details usam a mesma chave e o mesmo token de sessão.
 public sealed class GoogleEnderecosService(HttpClient client, string? apiKey) : IGoogleEnderecosService
 {
@@ -32,7 +34,8 @@ public sealed class GoogleEnderecosService(HttpClient client, string? apiKey) : 
         if(texto.Length<3)return Array.Empty<XSugestaoEnderecoMaps>();
         if(texto.Length>200)throw new ValidationException("Digite até 200 caracteres para buscar o endereço.");
         using var request=Pedido(HttpMethod.Post,"places:autocomplete","suggestions.placePrediction.placeId,suggestions.placePrediction.text.text");
-        request.Content=JsonContent.Create(new {input=texto,sessionToken=sessao,languageCode="pt-BR",regionCode="BR",includedRegionCodes=new[]{"br"}});
+        request.Content=JsonContent.Create(new {input=texto,sessionToken=sessao,languageCode="pt-BR",regionCode="BR",includedRegionCodes=new[]{"br"},
+            locationBias=new {circle=new {center=new {latitude=-15.78,longitude=-47.93},radius=50000}}});
         using var json=await Enviar(request,cancellationToken);
         if(!json.RootElement.TryGetProperty("suggestions",out var suggestions))return Array.Empty<XSugestaoEnderecoMaps>();
         return suggestions.EnumerateArray().Where(s=>s.TryGetProperty("placePrediction",out _)).Take(5).Select(s=>
@@ -54,6 +57,7 @@ public sealed class GoogleEnderecosService(HttpClient client, string? apiKey) : 
             ? components.EnumerateArray().Where(c=>c.GetProperty("types").EnumerateArray().Any(t=>t.GetString()==type))
                 .Select(c=>c.GetProperty(shortName?"shortText":"longText").GetString()).FirstOrDefault() : null;
         return new(p.GetProperty("id").GetString()!,p.GetProperty("formattedAddress").GetString()!,lat,lon,
-            Componente("route"),Componente("locality")??Componente("administrative_area_level_2"),Componente("administrative_area_level_1",true));
+            Componente("route"),Componente("locality")??Componente("administrative_area_level_2"),Componente("administrative_area_level_1",true),
+            Componente("sublocality_level_1")??Componente("neighborhood"));
     }
 }
